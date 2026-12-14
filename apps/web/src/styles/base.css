@@ -1,0 +1,43 @@
+:root {
+  --ink: #12302a; --ink-2: #35544c; --jade: #eef4f0; --paper: #fff; --line: #bcd0c7;
+  --green: #0f5b4d; --green-soft: #d9ebe3; --red: #b3261e; --red-soft: #fbe6e3; --blue: #1a4c9c; --brown: #7a4207;
+  --plum: #6b2d63; --ochre: #6e4a00; --rose: #9a2747; --amber: #ffe3a3;
+  --body: "Noto Sans TC Variable", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --display: "Huninn", var(--body);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { color: var(--ink); background: var(--jade); font-family: var(--body); -webkit-text-size-adjust: 100%; line-break: strict; }
+body, h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+img, video { max-width: 100%; display: block; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, a, [role="button"] { touch-action: manipulation; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+a { color: var(--green); }
+:focus-visible { outline: 4px solid #1a56b0; outline-offset: 3px; }
+[hidden] { display: none !important; }
+.boot { min-height: 100vh; display: grid; place-items: center; font-size: 24px; padding: 24px; text-align: center; }
+
+/* ---------- 地圖（兩端共用） ---------- */
+.map { position: relative; width: 100%; height: 100%; overflow: hidden; background: #e3e9e2; }
+.map > svg { width: 100%; height: 100%; display: block; }
+.map-note { position: absolute; left: .5em; bottom: .5em; background: #fff; border-radius: .4em; padding: .15em .6em; color: var(--ink-2); }
+.map-empty { display: grid; place-items: center; text-align: center; padding: 1.5em; }
+
+/* ---------- 示範工具：永遠在長者畫面之外 ---------- */
+.demo-open { position: fixed; right: 8px; bottom: 4px; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid #6f8a81; border-radius: 8px; background: #fff; font-size: 15px; }
+.demo { position: fixed; top: 0; right: 0; width: 300px; height: 100%; overflow: auto; background: #fff; border-left: 1px solid var(--line); padding: 12px 14px; font-size: 15px; display: flex; flex-direction: column; gap: 10px; }
+.demo header { display: flex; justify-content: space-between; align-items: center; }
+.demo header button { border: 0; background: none; padding: 6px; }
+.demo div, .demo form { display: flex; flex-wrap: wrap; gap: 6px; }
+.demo p { font-weight: 700; margin-top: 6px; }
+.demo label { flex: 1 1 100%; display: grid; gap: 4px; }
+.demo input { border: 1px solid #6f8a81; border-radius: 6px; padding: 8px; min-width: 0; }
+.demo button:not(header button) { border: 1px solid #6f8a81; background: var(--jade); border-radius: 6px; padding: 7px 10px; }
+.demo button[aria-pressed="true"] { background: var(--green); color: #fff; }
+.demo button:disabled { opacity: .5; }
+.demo .demo-note { font-weight: 400; min-height: 1.5em; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

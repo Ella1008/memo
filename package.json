@@ -1,0 +1,32 @@
+{
+  "name": "memo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w @memo/web && npm run build -w @memo/api",
+    "start": "npm run start -w @memo/api",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate -w @memo/api",
+    "db:seed": "npm run db:seed -w @memo/api",
+    "account:create": "npm run account:create -w @memo/api --"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.58.2",
+    "@types/node": "^22.20.8",
+    "playwright-core": "1.58.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

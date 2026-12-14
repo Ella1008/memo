@@ -1,0 +1,76 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+if (existsSync(`${root}.env`) && process.env.NODE_ENV !== "test") process.loadEnvFile(`${root}.env`);
+
+const flag = (fallback: boolean) =>
+  z.enum(["true", "false", ""]).optional().transform((v) => (v ? v === "true" : fallback));
+const opt = z.string().optional().transform((v) => v?.trim() || undefined);
+const production = process.env.NODE_ENV === "production";
+
+const Env = z
+  .object({
+    PORT: z.coerce.number().default(8787),
+    HOST: z.string().default("127.0.0.1"),
+    /** postgres://… 或留空使用內嵌 PGlite；"memory" 只用於測試 */
+    DATABASE_URL: opt,
+    DATA_DIR: z.string().default(`${root}apps/api/.data`),
+    WEB_DIST: z.string().default(`${root}apps/web/dist`),
+    MIGRATIONS_DIR: z.string().default(`${root}apps/api/drizzle`),
+    COOKIE_SECURE: flag(production),
+    TRUST_PROXY: flag(false),
+
+    /** 示範工具：時間快轉、模擬電量、臉部登入示範。正式環境預設關閉 */
+    DEMO_TOOLS: flag(!production),
+    SEED_DEMO: flag(!production),
+
+    AI_PROVIDER: z.enum(["mock", "claude"]).default("mock"),
+    ANTHROPIC_MODEL: z.string().default("claude-opus-5-5"),
+
+    MAPS_PROVIDER: z.enum(["mock", "google"]).default("mock"),
+    GOOGLE_MAPS_SERVER_KEY: opt,
+    GOOGLE_MAPS_BROWSER_KEY: opt,
+    MAPS_DAILY_BUDGET_USD: z.coerce.number().positive().default(2),
+
+    SMS_PROVIDER: z.enum(["mock", "twilio"]).default("mock"),
+    TWILIO_ACCOUNT_SID: opt,
+    TWILIO_AUTH_TOKEN: opt,
+    TWILIO_FROM: opt,
+    LINE_PROVIDER: z.enum(["mock", "line"]).default("mock"),
+    LINE_CHANNEL_ACCESS_TOKEN: opt,
+    EMAIL_PROVIDER: z.enum(["mock", "smtp"]).default("mock"),
+    SMTP_URL: opt,
+    EMAIL_FROM: opt,
+
+    STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
+    /** 32 bytes，base64。openssl rand -base64 32 */
+    FILE_ENCRYPTION_KEY: opt,
+    S3_ENDPOINT: opt,
+    S3_BUCKET: opt,
+    S3_REGION: z.string().default("auto"),
+    S3_ACCESS_KEY_ID: opt,
+    S3_SECRET_ACCESS_KEY: opt,
+  })
+  .superRefine((e, ctx) => {
+    const need = (when: boolean, keys: (keyof typeof e)[]) => {
+      if (when) for (const k of keys) if (!e[k]) ctx.addIssue({ code: "custom", path: [k], message: "必須設定" });
+    };
+    need(e.MAPS_PROVIDER === "google", ["GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY"]);
+    need(e.SMS_PROVIDER === "twilio", ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"]);
+    need(e.LINE_PROVIDER === "line", ["LINE_CHANNEL_ACCESS_TOKEN"]);
+    need(e.EMAIL_PROVIDER === "smtp", ["SMTP_URL", "EMAIL_FROM"]);
+    need(e.STORAGE_PROVIDER === "s3", ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]);
+    need(production, ["DATABASE_URL", "FILE_ENCRYPTION_KEY"]);
+  });
+
+export type Env = z.output<typeof Env>;
+
+export function loadEnv(overrides: Record<string, string> = {}): Env {
+  const r = Env.safeParse({ ...process.env, ...overrides });
+  if (!r.success) {
+    throw new Error(`環境變數設定有誤：\n${r.error.issues.map((i) => `  ${i.path.join(".")}：${i.message}`).join("\n")}`);
+  }
+  return r.data;
+}

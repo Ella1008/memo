@@ -1,0 +1,118 @@
+import { addDays, twDate } from "@memo/shared";
+import { eq } from "drizzle-orm";
+import { MOCK_PLACES } from "../adapters/maps-mock.ts";
+import { MockRobot } from "../adapters/robot.ts";
+import type { Ctx } from "../services/context.ts";
+import { saveFile } from "../services/files.ts";
+import { hashSecret } from "../services/security.ts";
+import { SCENES } from "./scenes.ts";
+import * as s from "./schema.ts";
+
+export const DEMO = { elderId: "demo-elder", deviceCode: "demo", pin: "1234", email: "family@example.com", password: "memo-demo" } as const;
+
+/** 虛構長者「王奶奶」。重設時保留帳號與登入狀態，其他資料全部還原。 */
+export async function seedDemo(ctx: Ctx): Promise<void> {
+  const { db } = ctx;
+  const elderId = DEMO.elderId;
+  const now = ctx.clock.now();
+  const today = twDate(now);
+
+  const oldFiles = await db.select().from(s.files).where(eq(s.files.elderId, elderId));
+  const profile = {
+    deviceCode: DEMO.deviceCode, name: "王秀蘭", nickname: "王奶奶", birthYear: 1942, birthplace: "台南",
+    schools: [{ name: "示範國小", era: "1949–1955" }], occupation: "成衣廠車縫師傅",
+    languages: ["國語" as const, "台語" as const], interests: ["聽老歌", "種花", "做菜"], sensitiveTopics: ["過世的先生", "開刀"],
+    bufferMinutes: 10, walkPaceFactor: 1.3, locationRetentionDays: 30, pinHash: await hashSecret(DEMO.pin), pinFails: 0, pinLockedUntil: null,
+  };
+  await db.insert(s.elders).values({ id: elderId, ...profile }).onConflictDoUpdate({ target: s.elders.id, set: profile });
+  await db
+    .insert(s.users)
+    .values({ id: "demo-user", elderId, email: DEMO.email, passwordHash: await hashSecret(DEMO.password), displayName: "王小美", role: "family", isLegalGuardian: false })
+    .onConflictDoNothing();
+
+  for (const t of [
+    s.chatSummaries, s.chats, s.locationPoints, s.tripLogs, s.trips, s.routePlans, s.calendarEvents, s.places, s.healthReports, s.photoRecords, s.materials,
+    s.playlists, s.songs, s.files, s.reminders, s.occurrences, s.medicationLogs, s.mealLogs, s.moodLogs, s.sosEvents, s.notifications, s.deviceStatus,
+    s.deviceLogs, s.dailyReports, s.consentRecords, s.auditLogs, s.interactionLogs, s.familyMembers,
+  ]) {
+    await db.delete(t).where(eq(t.elderId, elderId));
+  }
+  for (const f of oldFiles) await ctx.storage.delete(f.key);
+
+  await db.insert(s.familyMembers).values([
+    { elderId, name: "王小美", relation: "女兒", phone: "0900-000-001", email: "daughter@example.com", lineUserId: "demo-line-daughter", isCaregiver: true, channels: ["inapp", "sms", "line"] },
+    { elderId, name: "王大明", relation: "兒子", phone: "0900-000-002", email: "son@example.com", lineUserId: "", isCaregiver: false, channels: ["inapp", "email"] },
+  ]);
+
+  const at = (id: string) => MOCK_PLACES.find((p) => p.placeId === id)!;
+  const place = (id: string, type: (typeof s.places.$inferInsert)["type"], rest: Partial<typeof s.places.$inferInsert> = {}) => {
+    const p = at(id);
+    return { id: `demo-${id}`, elderId, name: p.name, type, address: p.address, googlePlaceId: p.placeId, lat: p.lat, lng: p.lng, geocodedAt: now, mode: "walk" as const, estimatedMinutes: null, directions: [], note: "", ...rest };
+  };
+  const steps = (...texts: string[]) => texts.map((text) => ({ text, lat: null, lng: null }));
+  await db.insert(s.places).values([
+    place("mock-home", "home", { name: "我的家" }),
+    place("mock-hospital", "hospital", {
+      estimatedMinutes: 20, note: "櫃台在一樓右手邊",
+      directions: steps("出門往右走，走到土地公廟", "看到紅綠燈，等綠燈再過馬路", "沿著紅磚道走，經過阿卿麵店", "看到白色大樓就是醫院，從正門進去"),
+    }),
+    place("mock-clinic", "hospital", { mode: "family", estimatedMinutes: 10 }),
+    place("mock-community", "community"),
+    place("mock-friend", "friend"),
+    place("mock-noodle", "restaurant"),
+  ]);
+
+  const event = (id: string, days: number, time: string | null, title: string, type: (typeof s.calendarEvents.$inferInsert)["type"], placeId: string | null, note = "") =>
+    ({ id, elderId, title, type, date: addDays(today, days), time, note, placeId, address: null });
+  await db.insert(s.calendarEvents).values([
+    event("demo-visit", 0, "10:00", "心臟內科回診", "visit", "demo-mock-hospital"),
+    event("demo-sing", 0, "15:00", "長青唱歌班", "community", "demo-mock-community", "帶水壺"),
+    event("demo-noodle", 1, "12:00", "和王阿姨吃麵", "meal", "demo-mock-noodle"),
+    event("demo-friend", 3, "10:00", "去王阿姨家坐坐", "friend", "demo-mock-friend"),
+    event("demo-clinic", 7, "09:30", "牙科檢查", "visit", "demo-mock-clinic"),
+  ]);
+  await db.insert(s.visitInfos).values([
+    { eventId: "demo-visit", hospital: "安心紀念醫院", department: "心臟內科", room: "第 5 診間", doctor: "林", bring: ["健保卡", "藥單", "血壓紀錄本"] },
+    { eventId: "demo-clinic", hospital: "康福診所", department: "牙科", room: "2 樓", doctor: "", bring: ["健保卡"] },
+  ]);
+
+  const all = [0, 1, 2, 3, 4, 5, 6];
+  const reminder = (kind: "medication" | "meal", title: string, time: string, detail = "", prepMinutes = 0) => ({ elderId, kind, title, time, weekdays: all, detail, prepMinutes, enabled: true });
+  await db.insert(s.reminders).values([
+    reminder("meal", "早餐", "07:00"), reminder("medication", "早上的藥", "08:00", "血壓藥 1 顆，配溫開水", 10),
+    reminder("meal", "午餐", "12:00"), reminder("meal", "晚餐", "17:00"), reminder("medication", "晚上的藥", "18:00", "血壓藥 1 顆，飯後吃", 10),
+  ]);
+
+  const song = (title: string, artist: string, language: string, decade: number, favorite = false) =>
+    ({ id: crypto.randomUUID() as string, elderId, title, artist, language, decade, category: `${language}老歌`, favorite });
+  const songs = [
+    song("望春風", "純純", "台語", 1930, true), song("雨夜花", "純純", "台語", 1930), song("月夜愁", "純純", "台語", 1930), song("四季紅", "純純、豔豔", "台語", 1930),
+    song("綠島小夜曲", "紫薇", "國語", 1950), song("月亮代表我的心", "鄧麗君", "國語", 1970, true), song("小城故事", "鄧麗君", "國語", 1970), song("客家本色", "涂敏恆", "客語", 1980),
+  ];
+  await db.insert(s.songs).values(songs);
+  await db.insert(s.playlists).values({ elderId, name: "下午慢慢聽", songIds: [songs[0]!.id, songs[4]!.id, songs[5]!.id] });
+
+  const scene = async (id: string, svg: string, m: Omit<typeof s.materials.$inferInsert, "id" | "elderId" | "fileId" | "media" | "source" | "createdAt">) => {
+    const file = await saveFile(ctx, elderId, Buffer.from(svg), "image/svg+xml");
+    return { id, elderId, fileId: file.id, media: "photo" as const, source: "系統內建示意插圖", createdAt: now, ...m };
+  };
+  await db.insert(s.materials).values([
+    await scene("demo-street-now", SCENES.streetNow(), { title: "現在的老街", category: "hometown", era: "2020 年代", place: "台南老街", people: "", story: "" }),
+    await scene("demo-street-then", SCENES.streetThen(), { title: "以前的老街", category: "hometown", era: "1960 年代", place: "台南老街", people: "", story: "以前街上有很多小店。", pairedNowId: "demo-street-now" }),
+    await scene("demo-school-now", SCENES.schoolNow(), { title: "現在的學校", category: "school", era: "2020 年代", place: "示範國小", people: "", story: "" }),
+    await scene("demo-school-then", SCENES.schoolThen(), { title: "以前的學校", category: "school", era: "1950 年代", place: "示範國小", people: "", story: "木造教室，旁邊有一棵大榕樹。", pairedNowId: "demo-school-now" }),
+    await scene("demo-station-now", SCENES.stationNow(), { title: "現在的火車站", category: "childhood", era: "2020 年代", place: "火車站", people: "", story: "" }),
+    await scene("demo-station-then", SCENES.stationThen(), { title: "以前的火車站", category: "childhood", era: "1950 年代", place: "火車站", people: "", story: "", pairedNowId: "demo-station-now" }),
+    await scene("demo-grocery", SCENES.grocery(), { title: "柑仔店", category: "childhood", era: "1950 年代", place: "巷口", people: "", story: "玻璃罐裡裝滿糖果。" }),
+    await scene("demo-sewing", SCENES.sewing(), { title: "縫紉機", category: "work", era: "1970 年代", place: "成衣廠", people: "", story: "以前在成衣廠做車縫。" }),
+    await scene("demo-table", SCENES.table(), { title: "一家人吃飯", category: "family", era: "1970 年代", place: "家裡", people: "全家人", story: "" }),
+    await scene("demo-lanterns", SCENES.lanterns(), { title: "廟口的燈籠", category: "festival", era: "1960 年代", place: "廟口", people: "", story: "" }),
+  ]);
+
+  await db.insert(s.deviceStatus).values({ elderId, battery: 86, dock: "undocked", updatedAt: now });
+  const robot = ctx.robots.get(elderId);
+  if (robot instanceof MockRobot) {
+    robot.state = "undocked";
+    robot.setBattery(86);
+  }
+}

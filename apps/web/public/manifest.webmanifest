@@ -1,0 +1,1 @@
+{ "name": "米莫 Memo", "short_name": "米莫", "start_url": "/elder", "display": "fullscreen", "orientation": "landscape", "background_color": "#eef4f0", "theme_color": "#0f5b4d", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

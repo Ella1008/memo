@@ -1,0 +1,186 @@
+import {
+  addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
+  TripCreate, TripFinish, TripPosition, TripStart, twDate,
+} from "@memo/shared";
+import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import {
+  calendarEvents, deviceStatus, familyMembers, healthReports, interactionLogs, materials, moodLogs, occurrences, photoRecords, places, playlists, songs, visitInfos,
+} from "../db/schema.ts";
+import { ACTIVITIES } from "../adapters/ai.ts";
+import { sessionOf } from "../services/auth.ts";
+import { elderContext, endChat, sendChat, startChat } from "../services/chat.ts";
+import { latestConsent, setConsent } from "../services/consent.ts";
+import { withAi, type Ctx } from "../services/context.ts";
+import { AppError, notFound } from "../services/errors.ts";
+import { saveUpload } from "../services/files.ts";
+import { currentOccurrence, respond, toView } from "../services/occurrences.ts";
+import { dueItems } from "../services/scheduler.ts";
+import { raiseSos, sosDeliveries } from "../services/sos.ts";
+import { todayPlans, type Elder } from "../services/travel.ts";
+import { activeTrip, askDestination, createTrip, deleteLocations, finishTrip, getTrip, loadElder, recordPosition, replanTrip, startTrip, tripView } from "../services/trips.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    elder: Elder;
+    actor: { id: string; name: string; guardian: boolean };
+  }
+}
+type WithId = { Params: { id: string } };
+
+export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
+  void root.register(async (app) => {
+    app.addHook("preHandler", async (req) => {
+      const s = await sessionOf(ctx, req, "elder");
+      if (!s) throw new AppError(401, "請先登入", "login");
+      req.elder = await loadElder(ctx, s.elderId);
+    });
+    const { db } = ctx;
+
+    app.get("/me", async ({ elder }) => {
+      const [device] = await db.select().from(deviceStatus).where(eq(deviceStatus.elderId, elder.id));
+      return { name: elder.name, nickname: elder.nickname, languages: elder.languages, battery: device?.battery ?? null, dock: device?.dock ?? "undocked" };
+    });
+
+    /* ---------- 提醒 ---------- */
+    app.get("/occurrence", async ({ elder }) => ({ occurrence: await currentOccurrence(ctx, elder.id) }));
+    app.post<WithId>("/occurrences/:id/respond", async (req) => {
+      const b = RespondInput.parse(req.body);
+      return respond(ctx, req.elder.id, req.params.id, b.intent, b.transcript, b.via);
+    });
+    app.get("/reminders/today", async ({ elder }) => {
+      const today = twDate(ctx.clock.now());
+      const [due, done] = await Promise.all([
+        dueItems(ctx, elder),
+        db.select().from(occurrences).where(and(eq(occurrences.elderId, elder.id), like(occurrences.dedupeKey, `%${today}%`))),
+      ]);
+      const byKey = new Map<string, (typeof done)[number]>();
+      for (const o of done.sort((a, b) => +a.scheduledFor - +b.scheduledFor)) byKey.set(o.dedupeKey.replace(/#\d+$/, ""), o);
+      return due
+        .filter((d) => twDate(d.scheduledFor) === today && ["medication", "meal", "visit", "other"].includes(d.kind) && !d.dedupeKey.startsWith("visit-soon"))
+        .sort((a, b) => +a.scheduledFor - +b.scheduledFor)
+        .map((d) => {
+          const o = byKey.get(d.dedupeKey);
+          return { key: d.dedupeKey, kind: d.kind, title: d.title, at: d.scheduledFor.toISOString(), detail: d.lines.map((l) => l.value).join("　"), status: o ? toView(o).status : null };
+        });
+    });
+
+    /* ---------- 行事曆與出行 ---------- */
+    app.get<{ Querystring: { month?: string } }>("/calendar", async ({ elder, query }) => {
+      const month = /^\d{4}-\d{2}$/.test(query.month ?? "") ? query.month! : twDate(ctx.clock.now()).slice(0, 7);
+      const rows = await db
+        .select({ e: calendarEvents, v: visitInfos, place: places.name })
+        .from(calendarEvents)
+        .leftJoin(visitInfos, eq(visitInfos.eventId, calendarEvents.id))
+        .leftJoin(places, eq(places.id, calendarEvents.placeId))
+        .where(and(eq(calendarEvents.elderId, elder.id), gte(calendarEvents.date, `${month}-01`), lt(calendarEvents.date, `${addDays(`${month}-28`, 7).slice(0, 7)}-01`)))
+        .orderBy(asc(calendarEvents.date), asc(calendarEvents.time));
+      return rows.map(({ e, v, place }) => ({ id: e.id, title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, place, visit: v }));
+    });
+    app.get("/travel/today", async ({ elder }) => todayPlans(ctx, elder));
+    app.get("/places", async ({ elder }) =>
+      db.select({ id: places.id, name: places.name, type: places.type, mode: places.mode, address: places.address }).from(places).where(eq(places.elderId, elder.id)),
+    );
+    app.post("/travel/ask", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) =>
+      askDestination(ctx, req.elder, DestinationAsk.parse(req.body).text),
+    );
+    app.get("/trips/active", async ({ elder }) => {
+      const t = await activeTrip(ctx, elder.id);
+      return { trip: t && tripView(t) };
+    });
+    app.post("/trips", async (req) => tripView(await createTrip(ctx, req.elder, TripCreate.parse(req.body).target)));
+    app.get<WithId>("/trips/:id", async (req) => tripView(await getTrip(ctx, req.elder.id, req.params.id)));
+    app.post<WithId>("/trips/:id/start", async (req) => tripView(await startTrip(ctx, req.elder, req.params.id, TripStart.parse(req.body).position)));
+    app.post<WithId>("/trips/:id/replan", async (req) => {
+      const r = await replanTrip(ctx, req.elder, req.params.id, LatLngOnly.parse(req.body));
+      return { ok: r.ok, say: r.say, trip: tripView(r.trip) };
+    });
+    app.post<WithId>("/trips/:id/position", async (req) => {
+      await recordPosition(ctx, req.elder.id, req.params.id, TripPosition.parse(req.body));
+      return { ok: true };
+    });
+    app.post<WithId>("/trips/:id/finish", async (req) => tripView(await finishTrip(ctx, req.elder.id, req.params.id, TripFinish.parse(req.body).reason)));
+
+    /* ---------- 求助 ---------- */
+    app.get("/contacts", async ({ elder }) => {
+      const rows = await db.select().from(familyMembers).where(eq(familyMembers.elderId, elder.id)).orderBy(desc(familyMembers.isCaregiver));
+      return rows.map((m) => ({ id: m.id, name: m.name, relation: m.relation, phone: m.phone, isCaregiver: m.isCaregiver }));
+    });
+    app.post("/sos", async (req) => ({ id: (await raiseSos(ctx, req.elder.id, SosInput.parse(req.body))).id }));
+    app.get<WithId>("/sos/:id", async (req) => sosDeliveries(ctx, req.elder.id, req.params.id));
+
+    /* ---------- 聊天 ---------- */
+    app.post("/chats", async (req) => startChat(ctx, req.elder, ChatStart.parse(req.body).language));
+    app.post<WithId>("/chats/:id/messages", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) =>
+      sendChat(ctx, req.elder, req.params.id, ChatMessage.parse(req.body).text),
+    );
+    app.post<WithId>("/chats/:id/end", async (req) => endChat(ctx, req.elder, req.params.id));
+
+    /* ---------- 回憶時光 ---------- */
+    app.get("/materials", async ({ elder }) => db.select().from(materials).where(eq(materials.elderId, elder.id)).orderBy(asc(materials.title)));
+    app.post<WithId & { Body: { asked?: unknown } }>("/materials/:id/question", async (req) => {
+      const [m] = await db.select().from(materials).where(and(eq(materials.id, req.params.id), eq(materials.elderId, req.elder.id)));
+      if (!m) throw notFound("這張照片");
+      const asked = Array.isArray(req.body?.asked) ? req.body.asked.filter((x): x is string => typeof x === "string").slice(-8).map((x) => x.slice(0, 100)) : [];
+      if (asked.length === 0) await db.insert(interactionLogs).values({ elderId: req.elder.id, type: "memory", detail: m.title, createdAt: ctx.clock.now() });
+      const { value, provider } = await withAi(ctx, (ai) => ai.memoryQuestion(elderContext(req.elder), m, asked));
+      return { question: value, provider };
+    });
+
+    /* ---------- 老歌 ---------- */
+    app.get("/songs", async ({ elder }) => ({
+      songs: await db.select().from(songs).where(eq(songs.elderId, elder.id)).orderBy(asc(songs.decade), asc(songs.title)),
+      playlists: await db.select().from(playlists).where(eq(playlists.elderId, elder.id)),
+    }));
+    app.post<WithId & { Body: { favorite?: boolean } }>("/songs/:id/favorite", async (req) => {
+      await db.update(songs).set({ favorite: req.body?.favorite === true }).where(and(eq(songs.id, req.params.id), eq(songs.elderId, req.elder.id)));
+      ctx.bus.changed(req.elder.id, "songs");
+      return { ok: true };
+    });
+    app.post<WithId>("/songs/:id/played", async (req) => {
+      const [s] = await db.select().from(songs).where(and(eq(songs.id, req.params.id), eq(songs.elderId, req.elder.id)));
+      if (!s) throw notFound("這首歌");
+      await db.update(songs).set({ playCount: s.playCount + 1 }).where(eq(songs.id, s.id));
+      await db.insert(interactionLogs).values({ elderId: req.elder.id, type: "song", detail: s.title, createdAt: ctx.clock.now() });
+      return { ok: true };
+    });
+
+    /* ---------- 心情、拍照 ---------- */
+    app.post("/moods", async (req) => {
+      const b = MoodInput.parse(req.body);
+      const { value, provider } = await withAi(ctx, (ai) => ai.mood(elderContext(req.elder), b.mood, b.note));
+      await db.insert(moodLogs).values({ elderId: req.elder.id, mood: b.mood, note: b.note, reply: value.reply, createdAt: ctx.clock.now() });
+      ctx.bus.changed(req.elder.id, "moods");
+      return { reply: value.reply, activity: value.activity, activityLabel: ACTIVITIES[value.activity], provider };
+    });
+    app.post("/photos", async (req) => {
+      const part = await req.file();
+      if (!part) throw new AppError(400, "沒有收到照片");
+      const { file } = await saveUpload(ctx, req.elder.id, await part.toBuffer(), ["photo"]);
+      const [p] = await db.insert(photoRecords).values({ elderId: req.elder.id, fileId: file.id, createdAt: ctx.clock.now() }).returning();
+      ctx.bus.changed(req.elder.id, "photos");
+      return { id: p!.id };
+    });
+    app.post("/health", async (req) => {
+      const b = HealthReportInput.parse(req.body);
+      if (b.photoId) {
+        const [p] = await db.select().from(photoRecords).where(and(eq(photoRecords.id, b.photoId), eq(photoRecords.elderId, req.elder.id)));
+        if (!p) throw notFound("這張照片");
+      }
+      await db.insert(healthReports).values({ elderId: req.elder.id, ...b, createdAt: ctx.clock.now() });
+      ctx.bus.changed(req.elder.id, "photos");
+      return { ok: true };
+    });
+
+    /* ---------- 隱私 ---------- */
+    app.get("/consents", async ({ elder }) =>
+      Promise.all(CONSENT_SCOPES.map(async (scope) => ({ scope, granted: (await latestConsent(ctx, elder.id, scope))?.granted ?? false }))),
+    );
+    app.post("/consents", async (req) => {
+      const b = ConsentInput.parse(req.body);
+      await setConsent(ctx, req.elder.id, b.scope, b.granted, "elder", null);
+      return { ok: true };
+    });
+    app.delete("/locations", async ({ elder }) => ({ deleted: await deleteLocations(ctx, elder.id) }));
+  }, { prefix: "/api/elder" });
+}
