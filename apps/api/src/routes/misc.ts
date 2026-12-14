@@ -32,8 +32,10 @@ export function miscRoutes(app: FastifyInstance, ctx: Ctx, scheduler: Scheduler)
     const beat = setInterval(() => {
       void sessionOf(ctx, req, audience).then((alive) => (alive ? send({ type: "clock", now: ctx.clock.now().toISOString() }) : raw.end()), () => raw.end());
     }, 10_000);
-    req.raw.on("close", () => {
+    const limit = ctx.env.STREAM_MAX_SECONDS ? setTimeout(() => raw.end(), ctx.env.STREAM_MAX_SECONDS * 1000) : undefined;
+    raw.on("close", () => {
       clearInterval(beat);
+      clearTimeout(limit);
       off();
     });
   });

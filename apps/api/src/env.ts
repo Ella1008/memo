@@ -21,6 +21,8 @@ const Env = z
     MIGRATIONS_DIR: z.string().default(`${root}apps/api/drizzle`),
     COOKIE_SECURE: flag(production),
     TRUST_PROXY: flag(false),
+    /** 推送連線最長秒數，0 代表不限。平台會強制切斷長連線時，提早自己換線 */
+    STREAM_MAX_SECONDS: z.coerce.number().min(0).default(0),
 
     /** 示範工具：時間快轉、模擬電量、臉部登入示範。正式環境預設關閉 */
     DEMO_TOOLS: flag(!production),

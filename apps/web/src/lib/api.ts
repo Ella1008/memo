@@ -15,6 +15,7 @@ export async function api<T = { ok: true }>(path: string, init: { method?: "POST
   } catch {
     throw new ApiError("現在沒有網路", 0, "offline");
   }
+  if (r.status === 413) throw new ApiError("檔案太大，請換小一點的檔案", 413, "too_large");
   const data = (await r.json().catch(() => null)) as Record<string, unknown> | null;
   // 開發伺服器代理不到 API 時也算連不上
   if (!data) throw new ApiError("現在連不上米莫的主機", 0, "offline");

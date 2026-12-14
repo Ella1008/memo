@@ -20,6 +20,7 @@ export function useLive(audience: "elder" | "family", enabled: boolean, onEvent?
     let es: EventSource | null = null;
     let dropped = false;
     let last = Date.now();
+    let openedAt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
     const lost = () => {
@@ -42,13 +43,19 @@ export function useLive(audience: "elder" | "family", enabled: boolean, onEvent?
       last = Date.now();
       es = new EventSource(`/api/stream/${audience}`);
       es.onopen = () => {
-        last = Date.now();
+        last = openedAt = Date.now();
         connection.set({ online: true });
         // 斷線期間可能漏掉事件，重連後全部重抓一次（登入失效時也會回到登入畫面）
         if (dropped) void qc.invalidateQueries();
         dropped = false;
       };
       es.onerror = () => {
+        // 伺服器會定期換線。本來好好的連線斷掉時先馬上重連一次，失敗才算沒有網路
+        if (navigator.onLine && openedAt && Date.now() - openedAt > 5000) {
+          openedAt = 0;
+          dropped = true;
+          return open();
+        }
         lost();
         if (navigator.onLine) void qc.invalidateQueries({ queryKey: ["config"] });
       };
