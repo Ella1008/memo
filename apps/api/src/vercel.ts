@@ -9,7 +9,8 @@ import { loadEnv } from "./env.ts";
  * 排程只在有人開著畫面時執行，所以這裡不適合真的拿來照顧長者，正式使用請看 docs/DEPLOY.md。
  */
 async function start() {
-  const common = { TRUST_PROXY: "true", STREAM_MAX_SECONDS: "270" };
+  // 網頁由 Vercel 的 CDN 提供，函式只處理 /api
+  const common = { TRUST_PROXY: "true", STREAM_MAX_SECONDS: "270", WEB_DIST: "/nonexistent" };
   const demo = {
     DATABASE_URL: "memory", DATA_DIR: "/tmp/memo", DEMO_TOOLS: "true", SEED_DEMO: "true",
     FILE_ENCRYPTION_KEY: randomBytes(32).toString("base64"), // 照片和資料庫一起消失，金鑰不用保留
