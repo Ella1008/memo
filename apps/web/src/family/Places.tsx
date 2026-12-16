@@ -1,9 +1,10 @@
-import { addDays, MODE_LABEL, PLACE_TYPE_LABEL, PLACE_TYPES, TRAVEL_MODES, twDate, twWeekday, WEEKDAYS, longDate, type CalendarEventInput, type PlaceInput } from "@memo/shared";
+import { ACTIVITY_CATEGORIES, ACTIVITY_CATEGORY_LABEL, addDays, MODE_LABEL, PLACE_TYPE_LABEL, PLACE_TYPES, TRAVEL_MODES, twDate, twWeekday, WEEKDAYS, longDate, type CalendarEventInput, type PlaceInput } from "@memo/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, message } from "../lib/api.ts";
 import { useNow } from "../lib/clock.ts";
 import { useConfig } from "../lib/config.ts";
+import { CATEGORY_ICON, CategoryChip } from "../ui/category.tsx";
 import { MapView } from "../ui/MapView.tsx";
 import { ConfirmButton, Dialog, Empty, EmptyItem, Field, ListInput, Section, Simulated, useSubmit } from "./ui.tsx";
 
@@ -123,16 +124,23 @@ export function FamilyCalendar() {
   const first = `${month}-01`;
   const nextMonth = addDays(`${month}-28`, 7).slice(0, 7);
   const days = Array.from({ length: 42 }, (_, i) => addDays(first, i - twWeekday(first))).filter((d, i) => i < 35 || d < `${nextMonth}-01`);
-  const blank = (date: string): CalendarEventInput => ({ title: "", type: "community", date, time: "10:00", note: "", placeId: null, address: null, visit: null });
-  const clean = (e: EventRow): CalendarEventInput => ({ title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, placeId: e.placeId, address: e.address, visit: e.visit && { hospital: e.visit.hospital, department: e.visit.department, room: e.visit.room, doctor: e.visit.doctor, bring: e.visit.bring } });
+  const blank = (date: string): CalendarEventInput => ({ title: "", type: "community", date, time: "10:00", note: "", placeId: null, address: null, visit: null, category: "life", bring: [], remindMinutes: 5, speech: "" });
+  const clean = (e: EventRow): CalendarEventInput => ({
+    title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, placeId: e.placeId, address: e.address,
+    visit: e.visit && { hospital: e.visit.hospital, department: e.visit.department, room: e.visit.room, doctor: e.visit.doctor, bring: e.visit.bring },
+    category: e.category, bring: e.bring, remindMinutes: e.remindMinutes, speech: e.speech,
+  });
   const open = (e: EventRow) => setEdit({ id: e.id, value: clean(e) });
   const coming = data?.filter((e) => e.date >= today).slice(0, 12) ?? [];
+  // 這個月沒有行程但之後有（例如展示資料在 2027 年），給一個捷徑
+  const later = data?.some((e) => e.date.startsWith(month)) ? undefined : data?.find((e) => e.date > `${month}-31`);
   return (
     <>
       <h1>行事曆</h1>
-      <div className="toolbar"><button onClick={() => setMonth(addDays(first, -1).slice(0, 7))}>上個月</button><b>{month.replace("-", " 年 ")} 月</b><button onClick={() => setMonth(nextMonth)}>下個月</button><button className="primary" onClick={() => setEdit({ id: null, value: blank(today) })}>新增行程</button></div>
-      <div className="month">{WEEKDAYS.map((w) => <b key={w}>{w}</b>)}{days.map((d) => <div key={d} className={`${d.startsWith(month) ? "" : "dim"} ${d === today ? "today" : ""}`}><button className="day" aria-label={`在 ${longDate(d)} 新增行程`} onClick={() => setEdit({ id: null, value: blank(d) })}>{Number(d.slice(8))}</button>{data?.filter((e) => e.date === d).map((e) => <button key={e.id} className={`ev ev-${e.type}`} onClick={() => open(e)}>{e.time} {e.title}</button>)}</div>)}</div>
-      <Section title="接下來"><ul className="list">{coming.map((e) => <li key={e.id}><b>{Number(e.date.slice(5, 7))}/{Number(e.date.slice(8))} {e.time}</b><span>{e.title}<small>{[TYPE[e.type], places.data?.find((p) => p.id === e.placeId)?.name ?? e.address ?? "沒有地點"].join("　")}</small></span><button className="link" onClick={() => open(e)}>編輯</button><ConfirmButton label="刪除" ask="要刪除這個行程嗎？" onConfirm={() => api(`/family/events/${e.id}`, { method: "DELETE" })} /></li>)}{!coming.length && <EmptyItem>接下來沒有行程。</EmptyItem>}</ul></Section>
+      <div className="toolbar"><button onClick={() => setMonth(addDays(first, -1).slice(0, 7))}>上個月</button><b>{month.replace("-", " 年 ")} 月</b><button onClick={() => setMonth(nextMonth)}>下個月</button><button className="primary" onClick={() => setEdit({ id: null, value: blank(today) })}>新增行程</button>{later && <button onClick={() => setMonth(later.date.slice(0, 7))}>下一個行程在 {later.date.slice(0, 4)} 年 {Number(later.date.slice(5, 7))} 月</button>}</div>
+      <ul className="cat-legend" aria-label="活動分類">{ACTIVITY_CATEGORIES.map((c) => <li key={c}><CategoryChip category={c} /></li>)}</ul>
+      <div className="month">{WEEKDAYS.map((w) => <b key={w}>{w}</b>)}{days.map((d) => <div key={d} className={`${d.startsWith(month) ? "" : "dim"} ${d === today ? "today" : ""}`}><button className="day" aria-label={`在 ${longDate(d)} 新增行程`} onClick={() => setEdit({ id: null, value: blank(d) })}>{Number(d.slice(8))}</button>{data?.filter((e) => e.date === d).map((e) => { const Icon = CATEGORY_ICON[e.category]; return <button key={e.id} className={`ev cat-${e.category}`} title={`${ACTIVITY_CATEGORY_LABEL[e.category]}：${e.title}`} aria-label={`${e.time ?? ""} ${e.title}（${ACTIVITY_CATEGORY_LABEL[e.category]}），編輯`} onClick={() => open(e)}><Icon aria-hidden size={13} />{e.time} {e.title}</button>; })}</div>)}</div>
+      <Section title="接下來"><ul className="list">{coming.map((e) => <li key={e.id}><b>{Number(e.date.slice(5, 7))}/{Number(e.date.slice(8))} {e.time}</b><span><CategoryChip category={e.category} /> {e.title}<small>{[TYPE[e.type], places.data?.find((p) => p.id === e.placeId)?.name ?? e.address ?? "沒有地點"].join("　")}</small></span><button className="link" onClick={() => open(e)}>編輯</button><ConfirmButton label="刪除" ask="要刪除這個行程嗎？" onConfirm={() => api(`/family/events/${e.id}`, { method: "DELETE" })} /></li>)}{!coming.length && <EmptyItem>接下來沒有行程。</EmptyItem>}</ul></Section>
       {edit && <EventForm edit={edit} places={places.data ?? []} onClose={() => setEdit(null)} />}
     </>
   );
@@ -155,8 +163,9 @@ function EventForm({ edit, places, onClose }: { edit: EditEvent; places: Place[]
   const s = useSubmit(() => api(edit.id ? `/family/events/${edit.id}` : "/family/events", { method: edit.id ? "PUT" : "POST", body: { ...v, visit: v.type === "visit" ? v.visit : null, address: v.address || null } }), onClose);
   return (
     <Dialog title={edit.id ? "編輯行程" : "新增行程"} onClose={onClose}><form className="form-grid" onSubmit={(e) => void s.submit(e)}>
-      <Field label="類型"><select value={v.type} onChange={(e) => { const type = e.target.value as CalendarEventInput["type"]; set({ type, visit: type === "visit" ? (v.visit ?? emptyVisit) : v.visit }); }}>{Object.entries(TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-      <Field label="名稱"><input required value={v.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+      <Field label="類型"><select value={v.type} onChange={(e) => { const type = e.target.value as CalendarEventInput["type"]; set({ type, visit: type === "visit" ? (v.visit ?? emptyVisit) : v.visit, ...(type === "visit" ? { category: "medical" as const } : {}) }); }}>{Object.entries(TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+      <Field label="名稱" hint="名稱有「相簿」「老歌」「拼圖」「配對」等字，長者端會出現直接打開的按鈕"><input required value={v.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+      <Field label="分類"><select value={v.category} onChange={(e) => set({ category: e.target.value as CalendarEventInput["category"] })}>{ACTIVITY_CATEGORIES.map((c) => <option key={c} value={c}>{ACTIVITY_CATEGORY_LABEL[c]}</option>)}</select></Field>
       <Field label="日期"><input type="date" required value={v.date} onChange={(e) => set({ date: e.target.value })} /></Field>
       <Field label="時間" hint={v.type === "visit" ? "看診時間" : "沒有固定時間可以空白，但不會提醒出門"}><input type="time" required={v.type === "visit"} value={v.time ?? ""} onChange={(e) => set({ time: e.target.value || null })} /></Field>
       {v.type === "visit" && <>
@@ -168,7 +177,10 @@ function EventForm({ edit, places, onClose }: { edit: EditEvent; places: Place[]
       </>}
       <Field label="地點" hint="選了地點，米莫才會提醒出門和帶路"><select value={where} onChange={(e) => choose(e.target.value)}><option value="">不用出門</option>{sorted.map((p) => <option key={p.id} value={p.id}>{p.name}（{PLACE_TYPE_LABEL[p.type]}）</option>)}<option value="address">直接輸入地址</option></select></Field>
       {where === "address" && <Field label="地址"><input required value={v.address ?? ""} onChange={(e) => set({ address: e.target.value })} /></Field>}
+      {v.type !== "visit" && <Field label="要帶的東西" hint="用頓號分開，長者可以一項一項勾"><ListInput value={v.bring} placeholder="水壺、手機" onChange={(bring) => set({ bring })} /></Field>}
       <Field label="備註" hint="會顯示給長者看"><input value={v.note} onChange={(e) => set({ note: e.target.value })} /></Field>
+      {v.type !== "visit" && <Field label="提前幾分鐘提醒" hint="填 0 就是活動開始時才提醒。提醒只在米莫畫面開著時跳出，不是背景推播"><input type="number" min={0} max={240} required value={v.remindMinutes} onChange={(e) => set({ remindMinutes: Number(e.target.value) })} /></Field>}
+      <Field label="提醒時說的話（可空白）" hint={v.type === "visit" ? "回診當天早上會念這句；空白就由米莫說醫院、幾點看診和要帶的東西" : "空白就由米莫依分類說，例如懷舊活動會問「想不想看看以前的照片？」"}><input maxLength={200} value={v.speech} onChange={(e) => set({ speech: e.target.value })} /></Field>
       <div className="form-end">{s.error && <p className="error" role="alert">{s.error}</p>}<button className="primary" disabled={s.busy}>儲存行程</button></div>
     </form></Dialog>
   );

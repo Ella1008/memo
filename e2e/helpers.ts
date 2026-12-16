@@ -6,13 +6,19 @@ const post = async (p: Page, url: string, data?: unknown) => {
 };
 export const twToday = (offset = 0) => new Date(Date.now() + offset * 86400_000).toLocaleDateString("sv", { timeZone: "Asia/Taipei" });
 
-/** 還原展示資料並把時間設在某一刻 */
-export async function reset(p: Page, time = "06:30", date = twToday()) {
+/**
+ * 還原展示資料並把時間設在某一刻。
+ * 展示行事曆在 2027 年 1–3 月；testEvents 為 true 時，另外在這一天加上測試用的 10:00 回診（走路到安心紀念醫院）和 15:00 唱歌班
+ */
+export async function reset(p: Page, time = "06:30", date = twToday(), testEvents = true) {
   await post(p, "/auth/family", { email: "family@example.com", password: "memo-demo" });
-  // 展示行程是相對「今天」排的，要先把日期調對再重設
   await clock(p, time, date);
   await post(p, "/family/reset-demo");
   await post(p, "/dev/maps", { down: false });
+  if (!testEvents) return;
+  const event = { note: "", address: null, visit: null, bring: [], remindMinutes: 5, speech: "" };
+  await post(p, "/family/events", { ...event, title: "定期回診", type: "visit", date, time: "10:00", placeId: "demo-mock-hospital", category: "medical", visit: { hospital: "安心紀念醫院", department: "神經內科", room: "第 5 診間", doctor: "林", bring: ["健保卡", "藥單"] } });
+  await post(p, "/family/events", { ...event, title: "長青唱歌班", type: "community", date, time: "15:00", placeId: "demo-mock-community", category: "social", bring: ["水壺"] });
 }
 export const clock = (p: Page, time: string, date = twToday(), second = 0) => post(p, "/dev/clock", { date, time, second });
 export const mapsDown = (p: Page, down: boolean) => post(p, "/dev/maps", { down });

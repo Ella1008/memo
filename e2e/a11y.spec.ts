@@ -17,7 +17,7 @@ test("長者端：WCAG 檢查、字級、按鈕大小、不超出畫面", async 
   await check(page, "密碼");
   await elder(page);
   await answerAll(page);
-  for (const path of ["", "/chat", "/memory", "/memory/childhood", "/memory/tunnel", "/songs", "/reminders", "/family", "/mood", "/calendar", "/photo", "/go", "/help", "/settings"]) {
+  for (const path of ["", "/chat", "/memory", "/memory/childhood", "/memory/tunnel", "/songs", "/reminders", "/family", "/mood", "/calendar", "/games/match", "/games/puzzle", "/photo", "/go", "/help", "/settings"]) {
     await page.goto(`/elder${path}`);
     await page.mouse.click(640, 755);
     await expect(page.locator(".stage h1, .home")).not.toHaveCount(0);
@@ -64,7 +64,7 @@ test("家屬後台：WCAG 檢查與手機寬度", async ({ page }) => {
   await reset(page, "12:30");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["", "/elder", "/care", "/calendar", "/places", "/materials", "/trips", "/notifications", "/reports", "/interactions", "/privacy"]) {
+    for (const path of ["", "/elder", "/care", "/calendar", "/activities", "/care-records", "/places", "/materials", "/trips", "/notifications", "/reports", "/interactions", "/privacy"]) {
       await page.goto(`/family${path}`);
       await expect(page.locator("main h1")).toBeVisible();
       await page.waitForTimeout(300);

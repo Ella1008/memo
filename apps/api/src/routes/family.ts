@@ -1,5 +1,5 @@
 import {
-  addDays, CalendarEventInput, CONSENT_SCOPES, ConsentInput, DateStr, ElderProfileInput, FamilyMemberInput, MaterialInput, PlaceInput, ReminderInput, ResetPin,
+  ActivityRecordInput, addDays, CalendarEventInput, CareRecordInput, CONSENT_SCOPES, ConsentInput, DateStr, ElderProfileInput, FamilyMemberInput, MaterialInput, PlaceInput, ReminderInput, ResetPin,
   SongInput, twDate, twDateTime, VisitDetail,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
@@ -7,11 +7,12 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  auditLogs, calendarEvents, chats, chatSummaries, consentRecords, dailyReports, deviceLogs, deviceStatus, elders, familyMembers, healthReports,
+  auditLogs, calendarEvents, careRecords, chats, chatSummaries, consentRecords, dailyReports, deviceLogs, deviceStatus, elders, familyMembers, healthReports,
   interactionLogs, locationPoints, materials, moodLogs, notifications, occurrences, photoRecords, places, reminders, sessions, songs, sosEvents, users, visitInfos,
 } from "../db/schema.ts";
 import { DEMO, seedDemo } from "../db/seed.ts";
 import { changePassword, NewPassword } from "../services/accounts.ts";
+import { familyActivity, monthActivities } from "../services/activities.ts";
 import { sessionOf } from "../services/auth.ts";
 import { audit, hasConsent, latestConsent, setConsent } from "../services/consent.ts";
 import type { Ctx } from "../services/context.ts";
@@ -183,6 +184,36 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
       const [e] = await db.delete(calendarEvents).where(and(eq(calendarEvents.id, req.params.id), eq(calendarEvents.elderId, req.elder.id))).returning();
       if (!e) throw notFound("這個行程");
       await eventSaved(req.elder.id, req.actor.name, "刪除", e.title);
+      return { ok: true };
+    });
+
+    /* ---------- 活動紀錄與照護紀錄 ---------- */
+    app.get<{ Querystring: { month?: string } }>("/activities", async ({ elder, query }) => {
+      const month = /^\d{4}-\d{2}$/.test(query.month ?? "") ? query.month! : twDate(ctx.clock.now()).slice(0, 7);
+      return monthActivities(ctx, elder.id, month);
+    });
+    app.put<WithId>("/activities/:id", async (req) => familyActivity(ctx, req.elder.id, req.params.id, ActivityRecordInput.parse(req.body), req.actor.name));
+    app.get("/care-records", async ({ elder }) => db.select().from(careRecords).where(eq(careRecords.elderId, elder.id)).orderBy(desc(careRecords.date), desc(careRecords.createdAt)));
+    app.post("/care-records", async (req) => {
+      const v = CareRecordInput.parse(req.body);
+      const [row] = await db.insert(careRecords).values({ ...v, elderId: req.elder.id, author: req.actor.name, createdAt: ctx.clock.now() }).returning();
+      await audit(ctx, req.elder.id, req.actor.name, "新增", `照護紀錄：${v.date}`);
+      ctx.bus.changed(req.elder.id, "care-records");
+      return row;
+    });
+    app.put<WithId>("/care-records/:id", async (req) => {
+      const v = CareRecordInput.parse(req.body);
+      const [row] = await db.update(careRecords).set({ ...v, author: req.actor.name }).where(and(eq(careRecords.id, req.params.id), eq(careRecords.elderId, req.elder.id))).returning();
+      if (!row) throw notFound("這筆照護紀錄");
+      await audit(ctx, req.elder.id, req.actor.name, "修改", `照護紀錄：${v.date}`);
+      ctx.bus.changed(req.elder.id, "care-records");
+      return row;
+    });
+    app.delete<WithId>("/care-records/:id", async (req) => {
+      const [row] = await db.delete(careRecords).where(and(eq(careRecords.id, req.params.id), eq(careRecords.elderId, req.elder.id))).returning();
+      if (!row) throw notFound("這筆照護紀錄");
+      await audit(ctx, req.elder.id, req.actor.name, "刪除", `照護紀錄：${row.date}`);
+      ctx.bus.changed(req.elder.id, "care-records");
       return { ok: true };
     });
 

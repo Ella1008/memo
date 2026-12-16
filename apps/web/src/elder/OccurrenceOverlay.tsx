@@ -1,4 +1,4 @@
-import { parseDeparture, parseReminder, type OccurrenceView } from "@memo/shared";
+import { activityLink, activityPath, parseDeparture, parseReminder, type OccurrenceView } from "@memo/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -75,7 +75,7 @@ export function OccurrenceOverlay() {
     void qc.invalidateQueries({ queryKey: OCCURRENCE_KEY });
   }
 
-  async function answer(o: OccurrenceView, intent: Intent, transcript: string, via: "voice" | "button" | "system") {
+  async function answer(o: OccurrenceView, intent: Intent, transcript: string, via: "voice" | "button" | "system", go?: string) {
     if (answering.current) return;
     answering.current = true;
     let text = "";
@@ -91,6 +91,7 @@ export function OccurrenceOverlay() {
     }
     finish();
     if (o.kind === "departure" && intent === "ack") void navigate("/elder/go");
+    if (go) void navigate(go);
   }
   const answerRef = useRef(answer);
   answerRef.current = answer;
@@ -106,7 +107,8 @@ export function OccurrenceOverlay() {
         await say(round === 0 || round % 3 === 0 ? o.speech : "我在等您回答。", "overlay");
         if (!alive || answering.current) return;
         if (!o.needsResponse) {
-          await new Promise((r) => setTimeout(r, 4000));
+          // 有「去看看」按鈕時多留一點時間讓長者按
+          await new Promise((r) => setTimeout(r, o.kind === "event_soon" && activityLink(o.title) ? 15_000 : 4000));
           if (alive) await answerRef.current(o, "shown", "", "system");
           return;
         }
@@ -126,6 +128,7 @@ export function OccurrenceOverlay() {
   }, [shown?.id]);
 
   if (!shown) return null;
+  const link = shown.kind === "event_soon" ? activityLink(shown.title) : null;
   return (
     <div className={`overlay overlay-${shown.kind}`} role="alertdialog" aria-modal="true" aria-labelledby="occ-title" data-testid="occurrence">
       <div className="overlay-memo"><MemoFace /><VoiceState />{(v.interim || heard) && <p className="heard">您說：「{v.interim || heard}」</p>}</div>
@@ -136,6 +139,7 @@ export function OccurrenceOverlay() {
             <dl className="facts">{shown.lines.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.value}</dd></div>)}</dl>
             <div className="overlay-buttons">
               {BUTTONS[kindOf(shown)].map((b) => <button key={b.intent} className={`btn btn-xl btn-${b.tone}`} onClick={() => void answer(shown, b.intent, "", "button")}>{b.label}</button>)}
+              {link && <button className="btn btn-xl btn-plain" onClick={() => void answer(shown, "shown", "", "button", activityPath(link))}>{link.label}</button>}
             </div>
             {shown.needsResponse && <p className="overlay-hint">直接說就可以，不用按。</p>}
           </>

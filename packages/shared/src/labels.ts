@@ -1,4 +1,4 @@
-import type { CHANNELS, CONSENT_SCOPES, MATERIAL_CATEGORIES, MOODS, PLACE_TYPES, SOS_KINDS, TRAVEL_MODES } from "./schemas.ts";
+import type { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, CHANNELS, CONSENT_SCOPES, MATERIAL_CATEGORIES, MOODS, PARTICIPATION, PLACE_TYPES, SOS_KINDS, TRAVEL_MODES } from "./schemas.ts";
 
 export const PLACE_TYPE_LABEL: Record<(typeof PLACE_TYPES)[number], string> = {
   hospital: "醫院", community: "社區活動", restaurant: "吃飯", friend: "朋友", home: "住家", other: "其他",
@@ -25,5 +25,14 @@ export const SOS_LABEL: Record<(typeof SOS_KINDS)[number], string> = {
 };
 export const CHANNEL_LABEL: Record<(typeof CHANNELS)[number], string> = {
   inapp: "後台通知", sms: "簡訊", line: "LINE", email: "Email",
+};
+export const ACTIVITY_CATEGORY_LABEL: Record<(typeof ACTIVITY_CATEGORIES)[number], string> = {
+  medical: "醫療", cognitive: "認知", nostalgia: "懷舊", physical: "肢體", social: "社交", family: "家庭", life: "生活", festival: "節慶",
+};
+export const ACTIVITY_STATUS_LABEL: Record<(typeof ACTIVITY_STATUSES)[number], string> = {
+  pending: "尚未開始", done: "已完成", postponed: "已延後", skipped: "未參加",
+};
+export const PARTICIPATION_LABEL: Record<(typeof PARTICIPATION)[number], string> = {
+  full: "全程參與", some: "參與一部分", little: "只參與一點",
 };
 export const MEAL_WORD = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐" } as const;

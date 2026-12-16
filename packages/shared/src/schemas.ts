@@ -16,6 +16,11 @@ export const CONSENT_SCOPES = ["chat_summary", "live_location", "photo_share"] a
 export const SOS_KINDS = ["unwell", "fall", "need_family", "call_119", "lost", "share_location"] as const;
 export const CHANNELS = ["inapp", "sms", "line", "email"] as const;
 export const LANGUAGES = ["國語", "台語", "客語"] as const;
+/** 活動分類：醫療、認知、懷舊、肢體、社交、家庭、生活、節慶 */
+export const ACTIVITY_CATEGORIES = ["medical", "cognitive", "nostalgia", "physical", "social", "family", "life", "festival"] as const;
+/** 活動紀錄狀態。pending 是「尚未開始」 */
+export const ACTIVITY_STATUSES = ["pending", "done", "postponed", "skipped"] as const;
+export const PARTICIPATION = ["full", "some", "little"] as const;
 
 /* ---------- 登入 ---------- */
 export const FamilyLogin = z.object({ email: z.email("Email 格式不對"), password: z.string().min(1).max(200) });
@@ -84,12 +89,41 @@ export const CalendarEventInput = z
     placeId: id.nullable(),
     address: text(200).nullable(),
     visit: VisitDetail.nullable(),
+    category: z.enum(ACTIVITY_CATEGORIES).default("life"),
+    /** 要帶的東西；回診的物品放在 visit.bring */
+    bring: z.array(required(40)).max(20).default([]),
+    /** 開始前幾分鐘提醒 */
+    remindMinutes: z.number().int().min(0).max(240).default(5),
+    /** 自訂提醒語音，空白就用分類的說法 */
+    speech: text(200).default(""),
   })
   .refine((e) => e.type !== "visit" || (e.visit !== null && e.time !== null), {
     message: "回診要填醫院和時間",
     path: ["visit"],
   });
 export type CalendarEventInput = z.infer<typeof CalendarEventInput>;
+
+/** 長者在活動卡片上按的：完成、稍後提醒、不參加，以及自己填的心情與參與程度 */
+export const ActivityAction = z.object({
+  /** pending 是按錯時改回「尚未開始」 */
+  status: z.enum(ACTIVITY_STATUSES).optional(),
+  participation: z.enum(PARTICIPATION).nullable().optional(),
+  mood: z.enum(MOODS).nullable().optional(),
+  checked: z.array(required(40)).max(20).optional(),
+});
+/** 照護者修改活動紀錄 */
+export const ActivityRecordInput = z.object({
+  status: z.enum(ACTIVITY_STATUSES),
+  participation: z.enum(PARTICIPATION).nullable(),
+  mood: z.enum(MOODS).nullable(),
+  note: text(500),
+});
+/** 照護紀錄：回診時給醫師參考 */
+export const CareRecordInput = z
+  .object({ date: DateStr, memory: text(300), mood: text(300), sleep: text(300), medication: text(300), selfCare: text(300), note: text(500) })
+  .refine((r) => [r.memory, r.mood, r.sleep, r.medication, r.selfCare, r.note].some(Boolean), { message: "至少寫一項", path: ["note"] });
+export type CareRecordInput = z.infer<typeof CareRecordInput>;
+export type ActivityRecordInput = z.infer<typeof ActivityRecordInput>;
 
 /* ---------- 提醒 ---------- */
 export const ReminderInput = z.object({

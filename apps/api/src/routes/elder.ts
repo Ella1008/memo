@@ -1,5 +1,5 @@
 import {
-  addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
+  ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
   TripCreate, TripFinish, TripPosition, TripStart, twDate,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
@@ -16,6 +16,7 @@ import { AppError, notFound } from "../services/errors.ts";
 import { saveUpload } from "../services/files.ts";
 import { currentOccurrence, respond, toView } from "../services/occurrences.ts";
 import { dueItems } from "../services/scheduler.ts";
+import { elderActivity, monthActivities } from "../services/activities.ts";
 import { raiseSos, sosDeliveries } from "../services/sos.ts";
 import { todayPlans, type Elder } from "../services/travel.ts";
 import { activeTrip, askDestination, createTrip, deleteLocations, finishTrip, getTrip, loadElder, recordPosition, replanTrip, startTrip, tripView } from "../services/trips.ts";
@@ -68,14 +69,12 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
     /* ---------- 行事曆與出行 ---------- */
     app.get<{ Querystring: { month?: string } }>("/calendar", async ({ elder, query }) => {
       const month = /^\d{4}-\d{2}$/.test(query.month ?? "") ? query.month! : twDate(ctx.clock.now()).slice(0, 7);
-      const rows = await db
-        .select({ e: calendarEvents, v: visitInfos, place: places.name })
-        .from(calendarEvents)
-        .leftJoin(visitInfos, eq(visitInfos.eventId, calendarEvents.id))
-        .leftJoin(places, eq(places.id, calendarEvents.placeId))
-        .where(and(eq(calendarEvents.elderId, elder.id), gte(calendarEvents.date, `${month}-01`), lt(calendarEvents.date, `${addDays(`${month}-28`, 7).slice(0, 7)}-01`)))
-        .orderBy(asc(calendarEvents.date), asc(calendarEvents.time));
-      return rows.map(({ e, v, place }) => ({ id: e.id, title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, place, visit: v }));
+      return monthActivities(ctx, elder.id, month);
+    });
+    /** 活動卡片：完成、稍後提醒、不參加、出門物品打勾、自己選的心情與參與程度 */
+    app.post<WithId>("/activities/:id", async (req) => {
+      const log = await elderActivity(ctx, req.elder.id, req.params.id, ActivityAction.parse(req.body));
+      return { status: log.status, completedAt: log.completedAt, participation: log.participation, mood: log.mood, checked: log.checked };
     });
     app.get("/travel/today", async ({ elder }) => todayPlans(ctx, elder));
     app.get("/places", async ({ elder }) =>

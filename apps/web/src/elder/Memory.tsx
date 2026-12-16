@@ -90,6 +90,7 @@ export function MemoryCategory() {
     <Page title={title} side={<BackToMemory />} className="viewer">
       <figure>
         {m.media === "photo" ? <img src={`/api/files/${m.fileId}`} alt={m.title} /> : m.media === "video" ? <video src={`/api/files/${m.fileId}`} controls /> : <audio src={`/api/files/${m.fileId}`} controls />}
+        {/AI生成/.test(m.source) && <span className="ai-tag">AI生成・懷舊情境示意圖</span>}
         <figcaption><b>{m.title}</b><span>{facts(m)}</span>{m.source && <small>來源：{m.source}</small>}</figcaption>
       </figure>
       <div className="viewer-side">

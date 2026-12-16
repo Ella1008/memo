@@ -1,11 +1,11 @@
-import { addDays, CONSENT_LABEL, longDate, MOOD_FACE, MOOD_LABEL, MOODS, spokenTime, twDate, twTime, twWeekday, WEEKDAYS } from "@memo/shared";
+import { CONSENT_LABEL, MOOD_FACE, MOOD_LABEL, MOODS, spokenTime, twTime } from "@memo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarHeart, ChevronLeft, ChevronRight, MessageSquareText, Phone, Pill, Stethoscope, UtensilsCrossed, Volume2, BellRing } from "lucide-react";
+import { CalendarHeart, MessageSquareText, Phone, Pill, Stethoscope, UtensilsCrossed, Volume2, BellRing } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, clearCached, message } from "../lib/api.ts";
 import { useNow } from "../lib/clock.ts";
-import type { CalEvent, TodayReminder } from "../lib/types.ts";
+import type { TodayReminder } from "../lib/types.ts";
 import { say, stopPageVoice } from "../lib/voice.ts";
 import { useContacts, useMe } from "./hooks.ts";
 import { useMaterials } from "./Memory.tsx";
@@ -34,39 +34,6 @@ export function RemindersPage() {
     </Page>
   );
 }
-
-/* ---------- 行事曆 ---------- */
-export function CalendarPage() {
-  const today = twDate(useNow(60_000));
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [picked, setPicked] = useState(today);
-  const { data } = useQuery({ queryKey: ["calendar", month], queryFn: () => api<CalEvent[]>(`/elder/calendar?month=${month}`) });
-  const first = `${month}-01`;
-  const next = addDays(`${month}-28`, 7).slice(0, 7);
-  const days = Array.from({ length: 42 }, (_, i) => addDays(first, i - twWeekday(first))).filter((d, i) => i < 35 || d < `${next}-01`);
-  const move = (n: number) => { const m = n > 0 ? next : addDays(first, -1).slice(0, 7); setMonth(m); setPicked(m === today.slice(0, 7) ? today : `${m}-01`); };
-  const on = (d: string) => data?.filter((e) => e.date === d) ?? [];
-  const todo = data?.filter((e) => e.date >= today && e.date !== picked) ?? [];
-  const read = () => void say(`今天是${longDate(today)}。${on(today).length ? on(today).map((e) => `${e.time ? spokenTime(e.time) : "今天"}，${e.title}`).join("。") : "今天沒有安排行程。"}`);
-  useEffect(() => stopPageVoice, []);
-  return (
-    <Page title={`${Number(month.slice(5))}月`} className="cal" side={<div className="row"><button className="btn btn-plain btn-lg" onClick={() => move(-1)}><ChevronLeft aria-hidden />上個月</button><button className="btn btn-plain btn-lg" onClick={() => move(1)}>下個月<ChevronRight aria-hidden /></button><button className="btn btn-yes btn-lg" onClick={read}><Volume2 aria-hidden />念今天的事</button></div>}>
-      <div className="cal-grid" role="group" aria-label={`${month} 月曆`}>
-        {WEEKDAYS.map((w) => <b key={w}>{w}</b>)}
-        {days.map((d) => <button key={d} className={`${d === today ? "today" : ""} ${d.startsWith(month) ? "" : "dim"} ${on(d).length ? "has" : ""}`} aria-pressed={d === picked} aria-label={`${longDate(d)}${on(d).length ? `，有 ${on(d).length} 件事` : ""}`} onClick={() => setPicked(d)}>{Number(d.slice(8))}</button>)}
-      </div>
-      <div className="cal-side" tabIndex={0} role="region" aria-label="行程">
-        <h2>{picked === today ? "今天" : longDate(picked)}</h2>
-        <ul className="rows compact">{on(picked).map((e) => <EventRow key={e.id} e={e} />)}{on(picked).length === 0 && <li className="empty">沒有安排</li>}</ul>
-        <h2>這個月還要做的事</h2>
-        <ul className="rows compact">{todo.map((e) => <EventRow key={e.id} e={e} date />)}{todo.length === 0 && <li className="empty">這個月沒有別的事了</li>}</ul>
-      </div>
-    </Page>
-  );
-}
-const EventRow = ({ e, date }: { e: CalEvent; date?: boolean }) => (
-  <li><b>{date ? `${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))}` : e.time ? spokenTime(e.time) : "整天"}</b><span>{e.title}<small>{[date && e.time && spokenTime(e.time), e.place ?? e.visit?.hospital, !date && e.visit?.bring.length && `帶${e.visit.bring.join("、")}`, !date && e.note].filter(Boolean).join("　")}</small></span></li>
-);
 
 /* ---------- 我的家人 ---------- */
 export function FamilyPage() {

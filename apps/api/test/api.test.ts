@@ -11,7 +11,7 @@ import { seedDemo } from "../src/db/seed.ts";
 import { createAccount } from "../src/services/accounts.ts";
 import { sniff } from "../src/services/files.ts";
 import { sha256 } from "../src/services/security.ts";
-import { harness, type Harness } from "./helpers.ts";
+import { harness, seedForTest, type Harness } from "./helpers.ts";
 
 const D = "2026-03-02"; // 星期一
 let h: Harness;
@@ -20,7 +20,7 @@ afterAll(() => h.close());
 beforeEach(async () => {
   h.ctx.clock.jumpTo(new Date(`${D}T06:30:00+08:00`));
   (h.ctx.mapsProvider as MockMaps).down = false;
-  await seedDemo(h.ctx);
+  await seedForTest(h.ctx, D);
   await h.at(D, "06:30");
 });
 
@@ -71,14 +71,16 @@ describe("登入與權限", () => {
 });
 
 describe("提醒排程", () => {
-  it("07:00 同時有早餐和回診時一次只跳一個，回應後才跳下一個", async () => {
-    await h.at(D, "07:00");
+  it("08:30 同時有回診和其他提醒時一次只跳一個，回應後才跳下一個", async () => {
+    const r = await h.call("family", "POST", "/reminders", { kind: "other", title: "喝水", time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6], detail: "", prepMinutes: 0, enabled: true });
+    expect(r.status).toBe(200);
+    await h.at(D, "08:30");
     expect(await h.current()).toMatchObject({ kind: "visit", title: "回診：安心紀念醫院" });
     const visit = await h.current();
     expect(visit.lines.map((l: { label: string }) => l.label)).toEqual(["醫院", "時間", "看診", "要帶"]);
     await h.call("elder", "POST", `/occurrences/${visit.id}/respond`, { intent: "done", transcript: "知道了", via: "voice" });
     await h.pass(1);
-    expect(await h.current()).toMatchObject({ kind: "meal", title: "早餐" });
+    expect(await h.current()).toMatchObject({ kind: "other", title: "喝水" });
   });
   it("示範工具把時間往回跳，同一個提醒可以再示範一次", async () => {
     for (let i = 0; i < 2; i++) {
@@ -161,8 +163,10 @@ describe("提醒排程", () => {
       await h.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: "done", via: "button" });
       await h.pass(1);
     }
-    expect(morning.map((o) => o.kind)).toEqual(["visit", "meal", "daily_brief"]);
-    expect(morning[2]!.speech).toContain("今天有2件事");
+    expect(morning.map((o) => o.kind)).toEqual(["meal", "daily_brief"]);
+    expect(morning[1]!.speech).toContain("今天有2件事");
+    await h.at(D, "08:30");
+    expect(await h.current()).toMatchObject({ kind: "visit", speech: expect.stringContaining("今天早上10點要去安心紀念醫院") });
     await h.at(D, "09:55");
     const kinds: string[] = [];
     for (let o = await h.current(); o; o = await h.current()) {

@@ -7,6 +7,7 @@ import { MockRobot } from "../adapters/robot.ts";
 import type { Ctx } from "../services/context.ts";
 import { saveFile, sniff } from "../services/files.ts";
 import { hashSecret } from "../services/security.ts";
+import { DEMO_ACTIVITIES, demoActivityDetails } from "./demo-calendar.ts";
 import { SCENES } from "./scenes.ts";
 import * as s from "./schema.ts";
 
@@ -33,7 +34,7 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     .onConflictDoNothing();
 
   for (const t of [
-    s.chatSummaries, s.chats, s.locationPoints, s.tripLogs, s.trips, s.routePlans, s.calendarEvents, s.places, s.healthReports, s.photoRecords, s.materials,
+    s.chatSummaries, s.chats, s.locationPoints, s.tripLogs, s.trips, s.routePlans, s.activityLogs, s.calendarEvents, s.careRecords, s.places, s.healthReports, s.photoRecords, s.materials,
     s.playlists, s.songs, s.files, s.reminders, s.occurrences, s.medicationLogs, s.mealLogs, s.moodLogs, s.sosEvents, s.notifications, s.deviceStatus,
     s.deviceLogs, s.dailyReports, s.consentRecords, s.auditLogs, s.interactionLogs, s.familyMembers,
   ]) {
@@ -64,19 +65,13 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     place("mock-noodle", "restaurant"),
   ]);
 
-  const event = (id: string, days: number, time: string | null, title: string, type: (typeof s.calendarEvents.$inferInsert)["type"], placeId: string | null, note = "") =>
-    ({ id, elderId, title, type, date: addDays(today, days), time, note, placeId, address: null });
-  await db.insert(s.calendarEvents).values([
-    event("demo-visit", 0, "10:00", "心臟內科回診", "visit", "demo-mock-hospital"),
-    event("demo-sing", 0, "15:00", "長青唱歌班", "community", "demo-mock-community", "帶水壺"),
-    event("demo-noodle", 1, "12:00", "和王阿姨吃麵", "meal", "demo-mock-noodle"),
-    event("demo-friend", 3, "10:00", "去王阿姨家坐坐", "friend", "demo-mock-friend"),
-    event("demo-clinic", 7, "09:30", "牙科檢查", "visit", "demo-mock-clinic"),
-  ]);
-  await db.insert(s.visitInfos).values([
-    { eventId: "demo-visit", hospital: "安心紀念醫院", department: "心臟內科", room: "第 5 診間", doctor: "林", bring: ["健保卡", "藥單", "血壓紀錄本"] },
-    { eventId: "demo-clinic", hospital: "康福診所", department: "牙科", room: "2 樓", doctor: "", bring: ["健保卡"] },
-  ]);
+  // 2027 年 1–3 月的 182 項活動（見 demo-calendar.ts），全部是虛構的展示資料
+  const activities = DEMO_ACTIVITIES.map((a) => ({ a, d: demoActivityDetails(a) }));
+  await db.insert(s.calendarEvents).values(activities.map(({ a, d }) => ({
+    id: a.id, elderId, title: a.title, type: d.type, date: a.date, time: a.time, note: d.note, placeId: d.placeId, address: null,
+    category: d.category, bring: d.bring, remindMinutes: d.remindMinutes, speech: d.speech,
+  })));
+  await db.insert(s.visitInfos).values(activities.flatMap(({ a, d }) => (d.visit ? [{ eventId: a.id, ...d.visit }] : [])));
 
   const all = [0, 1, 2, 3, 4, 5, 6];
   const reminder = (kind: "medication" | "meal", title: string, time: string, detail = "", prepMinutes = 0) => ({ elderId, kind, title, time, weekdays: all, detail, prepMinutes, enabled: true });

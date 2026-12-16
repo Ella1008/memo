@@ -1,5 +1,5 @@
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { LatLng, NavStep, OccurrenceView } from "@memo/shared";
+import type { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, LatLng, MOODS, NavStep, OccurrenceView, PARTICIPATION } from "@memo/shared";
 
 const pk = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -137,7 +137,44 @@ export const calendarEvents = pgTable("calendar_events", {
   note: text("note").notNull(),
   placeId: text("place_id").references(() => places.id, { onDelete: "set null" }),
   address: text("address"),
+  category: text("category").$type<(typeof ACTIVITY_CATEGORIES)[number]>().notNull().default("life"),
+  bring: jsonb("bring").$type<string[]>().notNull().default([]),
+  remindMinutes: integer("remind_minutes").notNull().default(5),
+  speech: text("speech").notNull().default(""),
 }, (t) => [index("events_elder_date").on(t.elderId, t.date)]);
+
+/** 每個活動一筆，沒有紀錄就是「尚未開始」。心情與參與程度只由長者或照護者填寫，不由 AI 推測 */
+export const activityLogs = pgTable("activity_logs", {
+  id: pk(),
+  elderId: elderId(),
+  eventId: text("event_id").notNull().references(() => calendarEvents.id, { onDelete: "cascade" }),
+  status: text("status").$type<(typeof ACTIVITY_STATUSES)[number]>().notNull(),
+  completedAt: ts("completed_at"),
+  /** 「稍後提醒」要再叫的時間 */
+  remindAt: ts("remind_at"),
+  participation: text("participation").$type<(typeof PARTICIPATION)[number]>(),
+  mood: text("mood").$type<(typeof MOODS)[number]>(),
+  /** 出門物品清單打勾的項目 */
+  checked: jsonb("checked").$type<string[]>().notNull().default([]),
+  note: text("note").notNull().default(""),
+  updatedBy: text("updated_by").$type<"elder" | "family">().notNull(),
+  updatedAt: ts("updated_at").notNull(),
+}, (t) => [uniqueIndex("activity_logs_event").on(t.eventId), index("activity_logs_elder").on(t.elderId)]);
+
+/** 照護紀錄：記憶、情緒、睡眠、用藥、生活自理，回診時給醫師參考 */
+export const careRecords = pgTable("care_records", {
+  id: pk(),
+  elderId: elderId(),
+  date: date("date", { mode: "string" }).notNull(),
+  memory: text("memory").notNull(),
+  mood: text("mood").notNull(),
+  sleep: text("sleep").notNull(),
+  medication: text("medication").notNull(),
+  selfCare: text("self_care").notNull(),
+  note: text("note").notNull(),
+  author: text("author").notNull(),
+  createdAt: created(),
+}, (t) => [index("care_records_elder_date").on(t.elderId, t.date)]);
 
 export const visitInfos = pgTable("visit_infos", {
   eventId: text("event_id").primaryKey().references(() => calendarEvents.id, { onDelete: "cascade" }),

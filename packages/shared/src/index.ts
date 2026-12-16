@@ -6,3 +6,4 @@ export * from "./destination.ts";
 export * from "./song-intent.ts";
 export * from "./schemas.ts";
 export * from "./labels.ts";
+export * from "./activity.ts";

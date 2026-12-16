@@ -1,10 +1,10 @@
 import {
-  addDays, DAY, longDate, MINUTE, MODE_LABEL, spokenMinutes, spokenTime, twDate, twDateTime, twTime, twWeekday,
+  activitySpeech, addDays, DAY, longDate, MINUTE, MODE_LABEL, spokenMinutes, spokenTime, twDate, twDateTime, twTime, twWeekday,
 } from "@memo/shared";
 import { and, asc, eq, gte, inArray, isNotNull, lt, lte } from "drizzle-orm";
 import { MockRobot } from "../adapters/robot.ts";
 import {
-  calendarEvents, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, places,
+  activityLogs, calendarEvents, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, places,
   reminders, routePlans, sessions, systemState, visitInfos,
 } from "../db/schema.ts";
 import { DEMO } from "../db/seed.ts";
@@ -19,7 +19,8 @@ import { activeTrip, closeStaleTrips, deleteLocations } from "./trips.ts";
 
 const GRACE = 15 * MINUTE;
 export const VISIT_EVE_TIME = "19:00";
-export const VISIT_DAY_TIME = "07:00";
+/** 回診當天的提醒；看診太早時改在看診前一小時 */
+export const VISIT_DAY_TIME = "08:30";
 export const BRIEF_TIME = "07:02";
 export const REPORT_TIME = "20:00";
 const SOON = 5 * MINUTE;
@@ -65,17 +66,20 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
 
   /* 行事曆：今天與明天 */
   const rows = await ctx.db
-    .select({ e: calendarEvents, v: visitInfos, plan: routePlans, place: places })
+    .select({ e: calendarEvents, v: visitInfos, plan: routePlans, place: places, log: activityLogs })
     .from(calendarEvents)
     .leftJoin(visitInfos, eq(visitInfos.eventId, calendarEvents.id))
     .leftJoin(routePlans, eq(routePlans.eventId, calendarEvents.id))
     .leftJoin(places, eq(places.id, calendarEvents.placeId))
+    .leftJoin(activityLogs, eq(activityLogs.eventId, calendarEvents.id))
     .where(and(eq(calendarEvents.elderId, elder.id), gte(calendarEvents.date, today), lte(calendarEvents.date, addDays(today, 1))))
     .orderBy(asc(calendarEvents.time));
   const onTheWay = (await activeTrip(ctx, elder.id)) !== null;
 
-  for (const { e, v, plan } of rows) {
+  for (const { e, v, plan, place, log } of rows) {
     if (!e.time) continue;
+    // 已經完成或說不參加的活動，不再提醒
+    if (log?.status === "done" || log?.status === "skipped") continue;
     const at = twDateTime(e.date, e.time);
     const key = `${e.id}:${e.date}:${e.time}`;
     const t = spokenTime(e.time);
@@ -91,14 +95,28 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
         scheduledFor: when, until: at < after(when, 4 * 60 * MINUTE) ? at : after(when, 4 * 60 * MINUTE),
       });
       const tail = `${bring ? `記得帶${bring}。` : ""}聽到了，請跟我說「知道了」。`;
-      out.push(visit("eve", twDateTime(addDays(e.date, -1), VISIT_EVE_TIME), `${nick}，明天${t}要去${v.hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
-      const morning = twDateTime(e.date, VISIT_DAY_TIME);
-      if (morning < after(at, -SOON)) out.push(visit("day", morning, `${nick}，今天${t}要去${v.hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
+      const hospital = v.hospital.replace(/（.*?）|\(.*?\)/g, "");
+      out.push(visit("eve", twDateTime(addDays(e.date, -1), VISIT_EVE_TIME), `${nick}，明天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
+      const day = twDateTime(e.date, VISIT_DAY_TIME);
+      const morning = day < after(at, -60 * MINUTE) ? day : after(at, -60 * MINUTE);
+      if (morning < after(at, -SOON)) out.push(visit("day", morning, e.speech ? `${e.speech}聽到了，請跟我說「知道了」。` : `${nick}，今天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
       out.push(visit("soon", after(at, -SOON), `${nick}，再5分鐘就要看診了。${where ? `在${where}。` : ""}`, !onTheWay));
     } else {
+      const lead = e.remindMinutes * MINUTE;
       out.push({
-        dedupeKey: `soon:${key}`, kind: "event_soon", refId: e.id, title: e.title, scheduledFor: after(at, -SOON), until: at, needsResponse: false,
-        speech: `${nick}，再5分鐘，${t}，${e.title}。`, lines: [{ label: "時間", value: t }, ...(e.note ? [{ label: "說明", value: e.note }] : [])],
+        dedupeKey: `soon:${key}`, kind: "event_soon", refId: e.id, title: e.title, scheduledFor: after(at, -lead), until: lead > 0 ? at : after(at, GRACE), needsResponse: false,
+        speech: activitySpeech(nick, { title: e.title, time: e.time, category: e.category, speech: e.speech, remindMinutes: e.remindMinutes }),
+        lines: [
+          { label: "時間", value: t }, ...(place ? [{ label: "地點", value: place.name }] : []),
+          ...(e.bring.length ? [{ label: "要帶", value: e.bring.join("、") }] : []), ...(e.note ? [{ label: "說明", value: e.note }] : []),
+        ],
+      });
+    }
+    /* 長者說「稍後提醒」：時間到再叫一次 */
+    if (log?.status === "postponed" && log.remindAt) {
+      out.push({
+        dedupeKey: `later:${e.id}:${log.remindAt.toISOString()}`, kind: "event_soon", refId: e.id, title: e.title, scheduledFor: log.remindAt, until: after(log.remindAt, GRACE),
+        needsResponse: false, speech: `${nick}，剛剛說等一下再做。現在要不要${e.title}？`, lines: [{ label: "活動", value: e.title }],
       });
     }
     /* 出門提醒：計畫算得晚也會立刻補提醒，直到行程開始 */
@@ -229,7 +247,8 @@ async function nightlyCleanup(ctx: Ctx) {
     const n = await deleteLocations(ctx, e.id, new Date(now.getTime() - e.locationRetentionDays * DAY));
     if (n) ctx.log.info({ elderId: e.id, count: n }, "已刪除過期的位置紀錄");
   }
-  await ctx.db.delete(sessions).where(lt(sessions.expiresAt, now));
+  // 登入期限用真實時間計算（見 auth.ts），示範工具把時鐘快轉時不能把大家登出
+  await ctx.db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   await ctx.db.delete(mapsCache).where(lt(mapsCache.expiresAt, now));
   await ctx.db.delete(routePlans).where(lt(routePlans.date, addDays(today, -30)));
   await refreshGeocodes(ctx);

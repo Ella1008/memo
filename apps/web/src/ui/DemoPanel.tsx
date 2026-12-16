@@ -2,16 +2,28 @@ import { addDays, twDate } from "@memo/shared";
 import { FlaskConical, X } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import { api, message } from "../lib/api.ts";
 import { now } from "../lib/clock.ts";
 import { simWalk } from "../lib/geo.ts";
 import { simulateHear, voice } from "../lib/voice.ts";
 
-const JUMPS: [string, string, number?][] = [["早餐與回診提醒", "06:59", 55], ["備藥提醒", "07:49", 55], ["吃藥提醒", "07:59", 55], ["該出門了", "09:29", 55], ["下午的活動", "14:20", 0], ["每日報告", "19:59", 55]];
+/** 王奶奶 2027 年 1–3 月的展示行事曆：跳到那天、提醒跳出前 5 秒 */
+const DATES: [string, string, string][] = [
+  ["1/13 回診前一晚", "2027-01-13", "18:59"], ["1/14 回診當天", "2027-01-14", "08:29"], ["2/5 除夕", "2027-02-05", "09:54"],
+  ["3/16 學生時代相簿", "2027-03-16", "09:54"], ["3/17 唱歌班", "2027-03-17", "14:29"],
+];
+const JUMPS: [string, string][] = [["早餐提醒", "06:59"], ["備藥提醒", "07:49"], ["吃藥提醒", "07:59"], ["早上的活動", "09:54"], ["下午的活動", "14:54"], ["每日報告", "19:59"]];
+const minuteBefore = (hhmm: string) => {
+  const [h = 0, m = 0] = hhmm.split(":").map(Number);
+  const t = (h * 60 + m + 1439) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+};
 
 /** 只在示範模式出現，放在長者畫面之外。讓一個人也能走完所有跟時間、聲音、位置有關的流程 */
 export function DemoPanel() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
@@ -26,7 +38,17 @@ export function DemoPanel() {
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); setNote(ok); await qc.invalidateQueries(); } catch (e) { setNote(message(e)); }
   };
-  const jump = (time: string, second = 0, date = twDate(now())) => run(() => api("/dev/clock", { body: { date, time, second } }), `時間跳到 ${time}`);
+  const jump = (time: string, second = 0, date = twDate(now())) => run(() => api("/dev/clock", { body: { date, time, second } }), `時間跳到 ${date.slice(5).replace("-", "/")} ${time}`);
+  const day = async (date: string, time: string) => { await jump(time, 55, date); void navigate("/elder/calendar"); };
+  /** 找今天下一個要出門的行程，跳到出發前 5 秒 */
+  const leave = async () => {
+    try {
+      const plans = await api<{ title: string; departTime: string | null; past: boolean }[]>("/elder/travel/today");
+      const p = plans.find((x) => x.departTime && !x.past);
+      if (!p) return setNote("今天沒有要出門的行程。可以先選「3/17 唱歌班」。");
+      await jump(minuteBefore(p.departTime!), 55);
+    } catch (e) { setNote(message(e)); }
+  };
   if (!open) return <button className="demo-open" onClick={() => setOpen(true)}><FlaskConical aria-hidden size={18} />示範工具</button>;
   return (
     <aside className="demo" aria-label="示範工具">
@@ -34,8 +56,11 @@ export function DemoPanel() {
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) simulateHear(text.trim()); setText(""); }}>
         <label>模擬長者說話{v.listening ? "（米莫正在聽）" : "（現在沒有在聽）"}<input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：吃了、帶我去看醫生" /></label><button disabled={!v.listening}>說</button>
       </form>
-      <p>時間快轉</p>
-      <div>{JUMPS.map(([label, time, s]) => <button key={label} onClick={() => void jump(time, s)}>{label}</button>)}<button onClick={() => void jump("06:59", 55, addDays(twDate(now()), 1))}>隔天早上 7 點</button><button onClick={() => void run(() => api("/dev/clock", { body: { reset: true } }), "回到現在時間")}>回到現在</button></div>
+      <p>選日期（王奶奶 2027 年 1–3 月的行事曆）</p>
+      <div>{DATES.map(([label, date, time]) => <button key={label} onClick={() => void day(date, time)}>{label}</button>)}</div>
+      <p>時間快轉（同一天）</p>
+      <div>{JUMPS.map(([label, time]) => <button key={label} onClick={() => void jump(time, 55)}>{label}</button>)}<button onClick={() => void leave()}>該出門了</button><button onClick={() => void jump("06:59", 55, addDays(twDate(now()), 1))}>隔天早上 7 點</button><button onClick={() => void run(() => api("/dev/clock", { body: { reset: true } }), "回到現在時間")}>回到現在</button></div>
+      <small>提醒只在米莫畫面開著時跳出（頁面內提醒），不是手機背景推播。</small>
       <p>機器人與地圖</p>
       <div><button onClick={() => void run(() => api("/dev/battery", { body: { level: 20 } }), "電量設為 20%")}>電量剩 20%</button><button aria-pressed={walk.offRoute} onClick={() => simWalk.set({ offRoute: !walk.offRoute })}>走錯路</button><button aria-pressed={walk.paused} onClick={() => simWalk.set({ paused: !walk.paused })}>停下腳步</button><button aria-pressed={walk.speed > 9} onClick={() => simWalk.set({ speed: walk.speed > 9 ? 9 : 60 })}>走快一點</button>
         <button onClick={() => void run(() => api("/dev/maps", { body: { down: true } }), "地圖服務已中斷")}>地圖故障</button><button onClick={() => void run(() => api("/dev/maps", { body: { down: false } }), "地圖服務已恢復")}>地圖恢復</button></div>

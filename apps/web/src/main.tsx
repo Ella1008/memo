@@ -3,7 +3,9 @@ import { lazy, StrictMode, Suspense, useLayoutEffect, type ReactNode } from "rea
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { ChatPage } from "./elder/Chat.tsx";
-import { CalendarPage, FamilyPage, MoodPage, RemindersPage, SettingsPage } from "./elder/Daily.tsx";
+import { CalendarPage } from "./elder/Calendar.tsx";
+import { FamilyPage, MoodPage, RemindersPage, SettingsPage } from "./elder/Daily.tsx";
+import { GamePage } from "./elder/Games.tsx";
 import { GoPage } from "./elder/Go.tsx";
 import { HelpPage } from "./elder/Help.tsx";
 import { ElderHome } from "./elder/Home.tsx";
@@ -51,7 +53,7 @@ const router = createBrowserRouter([
     path: "/elder", element: <Elder />,
     children: [
       { index: true, element: <ElderHome /> }, { path: "chat", element: <ChatPage /> }, { path: "memory", element: <MemoryPage /> }, { path: "memory/tunnel", element: <TimeTunnel /> }, { path: "memory/:category", element: <MemoryCategory /> },
-      { path: "songs", element: <SongsPage /> }, { path: "reminders", element: <RemindersPage /> }, { path: "family", element: <FamilyPage /> }, { path: "mood", element: <MoodPage /> }, { path: "calendar", element: <CalendarPage /> },
+      { path: "songs", element: <SongsPage /> }, { path: "reminders", element: <RemindersPage /> }, { path: "family", element: <FamilyPage /> }, { path: "mood", element: <MoodPage /> }, { path: "calendar", element: <CalendarPage /> }, { path: "games/:kind", element: <GamePage /> },
       { path: "photo", element: <PhotoPage /> }, { path: "go", element: <GoPage /> }, { path: "nav/:id", element: <NavigatePage /> }, { path: "nav/plan/:planId", element: <NavigatePage /> }, { path: "help", element: <HelpPage /> }, { path: "settings", element: <SettingsPage /> },
     ],
   },
