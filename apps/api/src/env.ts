@@ -30,8 +30,12 @@ const Env = z
     DEMO_TOOLS: flag(!production),
     SEED_DEMO: flag(!production),
 
-    AI_PROVIDER: z.enum(["mock", "claude"]).default("mock"),
+    AI_PROVIDER: z.enum(["mock", "claude", "gemini"]).default("mock"),
     ANTHROPIC_MODEL: z.string().default("claude-opus-5-5"),
+    GEMINI_API_KEY: opt,
+    GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+    /** 主要模型忙碌或超過額度時改用。設成空字串就不用備援模型 */
+    GEMINI_FALLBACK_MODEL: z.string().default("gemini-3.1-flash-lite"),
 
     MAPS_PROVIDER: z.enum(["mock", "google"]).default("mock"),
     GOOGLE_MAPS_SERVER_KEY: opt,
@@ -61,6 +65,7 @@ const Env = z
     const need = (when: boolean, keys: (keyof typeof e)[]) => {
       if (when) for (const k of keys) if (!e[k]) ctx.addIssue({ code: "custom", path: [k], message: "必須設定" });
     };
+    need(e.AI_PROVIDER === "gemini", ["GEMINI_API_KEY"]);
     need(e.MAPS_PROVIDER === "google", ["GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY"]);
     need(e.SMS_PROVIDER === "twilio", ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"]);
     need(e.LINE_PROVIDER === "line", ["LINE_CHANNEL_ACCESS_TOKEN"]);

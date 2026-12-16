@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { ClaudeAi } from "../adapters/ai-claude.ts";
+import { GeminiAi } from "../adapters/ai-gemini.ts";
 import { MockAi } from "../adapters/ai-mock.ts";
 import type { AiProvider } from "../adapters/ai.ts";
 import { GoogleMaps } from "../adapters/maps-google.ts";
@@ -34,7 +35,7 @@ export function createCtx(env: Env, db: Db, log: Ctx["log"]): Ctx {
     env, db, log,
     clock: new Clock(),
     bus: new Bus(),
-    ai: env.AI_PROVIDER === "claude" ? new ClaudeAi(env.ANTHROPIC_MODEL) : new MockAi(),
+    ai: createAi(env, log),
     aiFallback: new MockAi(),
     mapsProvider: env.MAPS_PROVIDER === "google" ? new GoogleMaps(env.GOOGLE_MAPS_SERVER_KEY!) : new MockMaps(),
     notify: createNotify(env),
@@ -43,8 +44,19 @@ export function createCtx(env: Env, db: Db, log: Ctx["log"]): Ctx {
   };
 }
 
+function createAi(env: Env, log: Ctx["log"]): AiProvider {
+  if (env.AI_PROVIDER === "claude") return new ClaudeAi(env.ANTHROPIC_MODEL);
+  if (env.AI_PROVIDER === "gemini") {
+    return new GeminiAi(env.GEMINI_API_KEY!, {
+      models: [env.GEMINI_MODEL, env.GEMINI_FALLBACK_MODEL.trim()].filter(Boolean),
+      onFallback: (info) => log.warn(info, "Gemini 主要模型失敗，改用備援模型"),
+    });
+  }
+  return new MockAi();
+}
+
 /** AI 失敗時退回規則版，長者端永遠有回應；degraded 讓畫面與紀錄能如實標示 */
-export async function withAi<T>(ctx: Ctx, fn: (ai: AiProvider) => Promise<T>): Promise<{ value: T; provider: "claude" | "mock"; degraded: boolean }> {
+export async function withAi<T>(ctx: Ctx, fn: (ai: AiProvider) => Promise<T>): Promise<{ value: T; provider: AiProvider["name"]; degraded: boolean }> {
   try {
     return { value: await fn(ctx.ai), provider: ctx.ai.name, degraded: false };
   } catch (err) {

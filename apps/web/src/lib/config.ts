@@ -8,7 +8,7 @@ export interface Config {
   family: boolean;
   demo: { deviceCode: string; pin: string; email: string; password: string } | null;
   mapsBrowserKey: string | null;
-  providers: { ai: "claude" | "mock"; maps: "google" | "mock"; sms: string; line: string; email: string; robot: string; music: string };
+  providers: { ai: "claude" | "gemini" | "mock"; maps: "google" | "mock"; sms: string; line: string; email: string; robot: string; music: string };
 }
 const KEY = "memo.config";
 

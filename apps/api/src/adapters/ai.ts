@@ -27,7 +27,7 @@ export const ACTIVITIES = {
 export type ActivityKey = keyof typeof ACTIVITIES;
 
 export interface AiProvider {
-  readonly name: "claude" | "mock";
+  readonly name: "claude" | "gemini" | "mock";
   chat(elder: ElderContext, language: string, history: Turn[], text: string): Promise<string>;
   summarize(elder: ElderContext, turns: Turn[]): Promise<string>;
   mood(elder: ElderContext, mood: MoodKey, note: string): Promise<{ reply: string; activity: ActivityKey }>;

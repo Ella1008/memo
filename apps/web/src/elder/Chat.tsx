@@ -9,7 +9,7 @@ import { MemoFace, VoiceState } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
 
 type Language = (typeof LANGUAGES)[number];
-interface Reply { say: string; provider: "claude" | "mock"; degraded: boolean; offerHelp: boolean }
+interface Reply { say: string; provider: "claude" | "gemini" | "mock"; degraded: boolean; offerHelp: boolean }
 
 export function ChatPage() {
   const me = useMe();

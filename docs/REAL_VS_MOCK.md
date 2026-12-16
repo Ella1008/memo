@@ -23,7 +23,7 @@
 
 | 功能 | 模擬時的行為 | 切換方式 |
 |---|---|---|
-| AI 聊天、心情關心、提問、摘要、目的地解析 | 固定規則回覆 | `AI_PROVIDER=claude` |
+| AI 聊天、心情關心、提問、摘要、目的地解析 | 固定規則回覆 | `AI_PROVIDER=claude` 或 `AI_PROVIDER=gemini`（Gemini 已用真實金鑰測過） |
 | Google 地圖（自動完成、地理編碼、路線、地圖顯示） | 虛構的示範街區與示意地圖 | `MAPS_PROVIDER=google` |
 | 簡訊 | 只寫入紀錄，標示「模擬」 | `SMS_PROVIDER=twilio` |
 | LINE | 同上 | `LINE_PROVIDER=line` |

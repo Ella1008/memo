@@ -83,6 +83,12 @@ chrome --kiosk --autoplay-policy=no-user-gesture-required https://memo.example.c
 
 設定 `AI_PROVIDER=claude` 與 `ANTHROPIC_API_KEY`。預設模型是 `claude-opus-5-5`，可用 `ANTHROPIC_MODEL` 更換。呼叫失敗時會自動改用模擬回覆，畫面會標示。
 
+### Gemini
+
+設定 `AI_PROVIDER=gemini` 與 `GEMINI_API_KEY`（在 Google AI Studio 建立）。預設模型是 `gemini-3.5-flash-lite`，可用 `GEMINI_MODEL` 更換。
+
+主要模型忙碌（503）、超過額度（429）或逾時，會等一秒再試一次，還是失敗就改用 `GEMINI_FALLBACK_MODEL`（預設 `gemini-3.1-flash-lite`，設成空白就不用備援模型），最後才改用模擬回覆，畫面會標示。金鑰錯誤（401、403）不會重試。換模型時後端會記一筆警告。
+
 ### Google 地圖
 
 在 Google Cloud 建立**兩把**金鑰：
