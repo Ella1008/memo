@@ -1,12 +1,13 @@
 import { longDate, twDate, twTimeSeconds, type ServerEvent } from "@memo/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Camera, CameraOff, House, LifeBuoy, Mic, MicOff, WifiOff } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { useNow } from "../lib/clock.ts";
 import { connection, useLive } from "../lib/live.ts";
 import { say, voice } from "../lib/voice.ts";
 import { banner, camera, OCCURRENCE_KEY, useContacts, useMe } from "./hooks.ts";
+import { useOpeningBrief } from "./Brief.ts";
 import { MemoFace } from "./MemoFace.tsx";
 import { OccurrenceOverlay } from "./OccurrenceOverlay.tsx";
 
@@ -23,13 +24,17 @@ export function ElderShell() {
   });
   // 先把家人的電話存在這台裝置上，之後就算沒有網路，求助畫面還是打得出電話
   useContacts();
+  const [asleep, setAsleep] = useState(() => navigator.userActivation?.hasBeenActive === false);
+  const wake = useCallback(() => setAsleep(false), []);
+  // 每次打開米莫，先念今天一整天的行程
+  useOpeningBrief(!asleep);
   const b = banner.use();
   return (
     <div className="stage">
       <Header home={pathname === "/elder"} />
       <main className="stage-main"><Outlet /></main>
       {b.text && <div className="banner" role="status"><MemoFace className="banner-face" /><p>{b.text}</p></div>}
-      <WakeUp />
+      {asleep && <WakeUp onWake={wake} />}
       <OccurrenceOverlay />
     </div>
   );
@@ -63,16 +68,12 @@ function Header({ home }: { home: boolean }) {
 }
 
 /** 瀏覽器要求使用者碰過畫面才能出聲；重新開機後先請長者點一下 */
-function WakeUp() {
-  const [asleep, setAsleep] = useState(() => navigator.userActivation?.hasBeenActive === false);
+function WakeUp({ onWake }: { onWake: () => void }) {
   useEffect(() => {
-    if (!asleep) return;
-    const wake = () => setAsleep(false);
-    window.addEventListener("pointerdown", wake, { once: true });
-    return () => window.removeEventListener("pointerdown", wake);
-  }, [asleep]);
-  if (!asleep) return null;
-  return <button className="wake" onClick={() => setAsleep(false)}><MemoFace mood="idle" /><span>點一下，叫醒米莫</span></button>;
+    window.addEventListener("pointerdown", onWake, { once: true });
+    return () => window.removeEventListener("pointerdown", onWake);
+  }, [onWake]);
+  return <button className="wake" onClick={onWake}><MemoFace mood="idle" /><span>點一下，叫醒米莫</span></button>;
 }
 
 /** 內頁共用版型 */

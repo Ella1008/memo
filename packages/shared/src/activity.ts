@@ -6,26 +6,32 @@ type Category = (typeof ACTIVITY_CATEGORIES)[number];
 /** 活動要連到哪個功能。依活動名稱判斷，家屬新增的活動也適用 */
 export type ActivityLink =
   | { kind: "memory"; category: (typeof MATERIAL_CATEGORIES)[number] | null; label: string }
+  | { kind: "album"; label: string }
   | { kind: "songs"; label: string }
   | { kind: "game"; game: "puzzle" | "match"; label: string };
 
 const LINKS: [RegExp, ActivityLink][] = [
+  // 長者自己用「拍照記錄」拍的照片
+  [/今年的(家庭|生活)?照片|本月生活照片/, { kind: "album", label: "看我的相簿" }],
   [/童年相簿|童玩照片/, { kind: "memory", category: "childhood", label: "看小時候的照片" }],
-  [/學生時代相簿|校園今昔照片/, { kind: "memory", category: "school", label: "看學生時代的照片" }],
-  [/醫療援助工作相簿|醫療工作相簿/, { kind: "memory", category: "work", label: "看工作的照片" }],
-  [/家庭相簿|個人相簿/, { kind: "memory", category: "family", label: "看家人的照片" }],
-  [/懷舊街景|故鄉街景/, { kind: "memory", category: "hometown", label: "看老街故鄉" }],
-  [/春節照片|元宵節照片/, { kind: "memory", category: "festival", label: "看過年過節的照片" }],
+  [/學生時代相簿|校園今昔照片|校園生活/, { kind: "memory", category: "school", label: "看學生時代的照片" }],
+  [/醫療援助工作相簿|醫療工作相簿|助人的經驗/, { kind: "memory", category: "work", label: "看工作的照片" }],
+  [/懷舊街景|故鄉街景|老街|家鄉的?故事/, { kind: "memory", category: "hometown", label: "看老街故鄉" }],
+  [/春節照片|元宵節照片|過年過節相簿|聖誕節照片/, { kind: "memory", category: "festival", label: "看過年過節的照片" }],
   [/年輕時的照片|生活照片|選出喜歡的照片/, { kind: "memory", category: null, label: "看回憶照片" }],
   [/歌曲|老歌/, { kind: "songs", label: "聽老歌" }],
   [/拼圖/, { kind: "game", game: "puzzle", label: "玩拼圖" }],
   [/配對|數字遊戲/, { kind: "game", game: "match", label: "玩配對遊戲" }],
+  // 聖誕節、冬至、跨年的活動連到「過年過節」（音樂、遊戲在上面先連）
+  [/聖誕|平安夜|冬至|湯圓|跨年|迎新年|新年願望/, { kind: "memory", category: "festival", label: "看過年過節的照片" }],
+  [/家庭相簿|個人相簿|家庭聚會|全家福/, { kind: "memory", category: "family", label: "看家人的照片" }],
 ];
 export function activityLink(title: string): ActivityLink | null {
   return LINKS.find(([re]) => re.test(title))?.[1] ?? null;
 }
 export function activityPath(link: ActivityLink): string {
   if (link.kind === "memory") return link.category ? `/elder/memory/${link.category}` : "/elder/memory";
+  if (link.kind === "album") return "/elder/album";
   if (link.kind === "songs") return "/elder/songs";
   return `/elder/games/${link.game}`;
 }

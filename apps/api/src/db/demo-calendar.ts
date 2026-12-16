@@ -1,9 +1,44 @@
 import type { ACTIVITY_CATEGORIES } from "@memo/shared";
 
 /**
- * 展示長者王奶奶 2027 年 1–3 月的行程。全部是虛構的展示資料，不是真的掛號或照護處方。
+ * 展示長者王奶奶 2026 年 12 月與 2027 年 1–3 月的行程。全部是虛構的展示資料，不是真的掛號或照護處方。
  * 每列：日期、星期（用來核對）、10:00 活動、15:00 活動，節日另有晚上的活動與名稱。
+ * 12 月照家屬給的清單：每週三下午唱歌班（12/23、12/30 是同樂會），沒有每天固定的作息，也沒有回診。
  */
+const RAW_2026_12 = `
+12-01 二 認識新的月份與季節 | 翻閱童年相簿
+12-02 三 椅子伸展操 | 長青唱歌班
+12-03 四 照顧陽台盆栽 | 顏色配對遊戲
+12-04 五 翻閱學生時代相簿 | 分享以前的校園生活
+12-05 六 家人陪同逛傳統市場 | 一起挑選冬季水果
+12-06 日 與家人到公園散步 | 家庭下午茶
+12-07 一 認識冬季節氣與保暖用品 | 聽懷舊歌曲 | | 大雪
+12-08 二 翻閱醫療援助工作相簿 | 聊聊以前助人的經驗
+12-09 三 簡單伸展操 | 長青唱歌班
+12-10 四 認識常見生活用品 | 摺毛巾
+12-11 五 欣賞故鄉老街照片 | 分享家鄉的故事
+12-12 六 家人陪同採買聖誕裝飾 | 一起布置聖誕樹
+12-13 日 與家人散步 | 與孫子女製作聖誕卡片
+12-14 一 數字配對遊戲 | 欣賞懷舊電影片段
+12-15 二 整理家庭相簿 | 聽喜歡的老歌
+12-16 三 椅子伸展操 | 長青唱歌班
+12-17 四 幫盆栽澆水 | 製作簡單聖誕吊飾
+12-18 五 欣賞童玩照片 | 玩沙包或簡單桌遊
+12-19 六 家人陪同採買湯圓食材 | 聊聊以前過冬至的回憶
+12-20 日 與家人到公園散步 | 與親友視訊聊天
+12-21 一 翻閱過年過節相簿 | 製作聖誕賀卡
+12-22 二 與家人一起搓湯圓 | 品嚐湯圓、分享冬至回憶 | | 冬至
+12-23 三 晨間伸展操 | 長青唱歌班・聖誕歌曲同樂會
+12-24 四 準備送給家人的小禮物 | 聆聽聖誕歌曲 | 18:30 家庭平安夜聚會 | 平安夜
+12-25 五 與家人交換禮物 | 聖誕家庭聚會、拍攝全家福 | | 聖誕節、行憲紀念日
+12-26 六 家人陪同外出用餐 | 欣賞聖誕裝飾 | | 行憲紀念日連假
+12-27 日 在家休息、簡單伸展 | 整理聖誕節照片 | | 行憲紀念日連假
+12-28 一 水果名稱配對遊戲 | 簡單拼圖
+12-29 二 回顧今年的家庭照片 | 分享今年開心的事情
+12-30 三 椅子伸展操 | 長青唱歌班・年末同樂會
+12-31 四 製作新年賀卡 | 與家人分享新年願望 | 19:00 家庭迎新年活動 | 跨年夜
+`;
+
 const RAW = `
 01-01 五 與家人共度元旦 | 拍攝新年全家福
 01-02 六 家人陪同逛傳統市場 | 整理水果
@@ -109,25 +144,33 @@ export interface DemoActivity {
 }
 
 export const DEMO_YEAR = 2027;
-export const DEMO_ACTIVITIES: DemoActivity[] = RAW.trim().split("\n").flatMap((line) => {
+const parse = (raw: string, year: number): DemoActivity[] => raw.trim().split("\n").flatMap((line) => {
   const [head, pm, evening = "", holiday = ""] = line.split("|").map((s) => s.trim());
   const [md, weekday, ...am] = head!.split(" ");
-  const date = `${DEMO_YEAR}-${md}`;
+  const date = `${year}-${md}`;
   const items: [string, string][] = [["10:00", am.join(" ")], ["15:00", pm!]];
   if (evening) items.push([evening.slice(0, 5), evening.slice(6)]);
   return items.map(([time, title]) => ({ id: `demo-${date}-${time.replace(":", "")}`, date, weekday: weekday!, time, title, holiday }));
 });
+/** 2026 年 12 月（31 天、65 項） */
+export const DEMO_DECEMBER = parse(RAW_2026_12, 2026);
+/** 2027 年 1–3 月（90 天、182 項） */
+export const DEMO_QUARTER = parse(RAW, DEMO_YEAR);
+export const DEMO_ACTIVITIES: DemoActivity[] = [...DEMO_DECEMBER, ...DEMO_QUARTER];
 
 /** 分類：先看少數需要特別判斷的，再依關鍵字。「家人陪同」只是陪伴方式，不算家庭活動 */
 const EXACT: Record<string, Category> = {
   在家休息: "life", 拍攝春天照片: "life", 欣賞年節街景: "festival", 欣賞花燈: "festival", 聽過年歌曲: "festival", 猜簡單燈謎: "cognitive",
   與家人討論過年計畫: "family", 家人陪同外出用餐: "social", 與親友視訊: "social", "玩沙包、紙風車": "nostalgia", 欣賞春季花卉: "life",
   "發紅包、拍全家福": "festival", 拍攝新年全家福: "festival", 與家人共度元旦: "festival",
+  "在家休息、簡單伸展": "life", "品嚐湯圓、分享冬至回憶": "festival", 準備送給家人的小禮物: "festival", 與家人交換禮物: "festival",
+  與親友視訊聊天: "social", 一起挑選冬季水果: "life", 分享今年開心的事情: "family", 玩沙包或簡單桌遊: "nostalgia",
 };
 const RULES: [RegExp, Category][] = [
+  [/^長青唱歌班/, "social"],
   [/回診|照護紀錄|醫師建議/, "medical"],
   [/相簿|照片|回憶|街景|懷舊|老歌|童年|童玩|以前|故事|校園|家鄉|演員|助人/, "nostalgia"],
-  [/元旦|新年|過年|年貨|春聯|紅包|年菜|年夜飯|拜年|吉祥話|年節|元宵|湯圓|花燈|燈籠|祈福|賀卡/, "festival"],
+  [/元旦|新年|過年|年貨|春聯|紅包|年菜|年夜飯|拜年|吉祥話|年節|元宵|湯圓|花燈|燈籠|祈福|賀卡|冬至|聖誕|平安夜|跨年/, "festival"],
   [/伸展|散步|運動|踏青|賞花/, "physical"],
   [/認識|配對|拼圖|數字|著色|遊戲|辨識|手作/, "cognitive"],
   [/唱歌班|親友/, "social"],
@@ -138,13 +181,41 @@ export function classify(title: string): Category {
 }
 
 const OUTDOOR = /散步|逛|市場|買菜|採買|賞花(?!燈)|踏青|外出|祈福/;
-const HANDS_ON = /手作|黏土|燈籠|賀卡|食材|年菜|湯圓|種植|紅包袋|準備水果/;
+const HANDS_ON = /手作|黏土|燈籠|賀卡|卡片|吊飾|聖誕樹|食材|年菜|搓湯圓|種植|紅包袋|準備水果/;
+
+/** 12 月節日與唱歌班的語音、地點、注意事項，照家屬給的內容 */
+const DECEMBER: Record<string, { speech?: string; note?: string; placeId?: string }> = {
+  "2026-12-07 10:00": {
+    speech: "王奶奶，今天是大雪節氣，天氣漸漸變冷了，出門記得穿暖一點喔！",
+    note: "冬季保暖小教室：認識圍巾、毛帽、外套及襪子，透過生活用品辨識遊戲，提醒天氣寒冷時注意保暖。",
+  },
+  "2026-12-22 10:00": {
+    speech: "王奶奶，今天是冬至喔！我們可以和家人一起搓湯圓，聊聊以前過冬至的故事。",
+    note: "冬至搓湯圓：與家人一起搓湯圓，聊聊以前過冬至的方式。由家人陪同，依咀嚼及吞嚥能力調整食物質地；若有吞嚥困難，避免食用不適合的黏性食物。",
+    placeId: "demo-mock-home",
+  },
+  "2026-12-22 15:00": { note: "依咀嚼及吞嚥能力調整湯圓大小與質地；若有吞嚥困難，避免食用黏性食物。", placeId: "demo-mock-home" },
+  "2026-12-24 18:30": {
+    speech: "王奶奶，今天是平安夜，晚上可以和家人一起欣賞漂亮的聖誕燈飾喔！",
+    note: "與家人共度晚餐時光、欣賞聖誕燈飾及聆聽聖誕歌曲。",
+  },
+  "2026-12-25 10:00": {
+    speech: "王奶奶，聖誕快樂！今天是放假的日子，可以和家人一起度過溫暖的時光喔！",
+    note: "聖誕家庭同樂會：與家人交換禮物、欣賞聖誕樹、聆聽聖誕歌曲。",
+  },
+  "2026-12-25 15:00": { note: "與孫子女拍攝合照；當日照片可由家屬加入回憶相簿的「過年過節」分類。" },
+  "2026-12-31 19:00": {
+    speech: "王奶奶，今天是 2026 年的最後一天，明天就是 2027 年囉！我們一起回顧今年美好的回憶吧！",
+    note: "與家人回顧 2026 年的照片、分享今年開心的事、寫下 2027 年的新年願望、欣賞往年跨年煙火影片、提前道新年快樂。不強制熬夜到凌晨，依身體狀況安排，避免過度疲勞。",
+  },
+};
 
 /** 每個活動的完整設定。未設定地點的活動不填地址 */
 export function demoActivityDetails(a: DemoActivity) {
   const category = classify(a.title);
   const visit = /神經內科回診/.test(a.title);
-  const singing = a.title === "長青唱歌班";
+  const singing = a.title.startsWith("長青唱歌班");
+  const dec = DECEMBER[`${a.date} ${a.time}`];
   const notes: string[] = [];
   let bring: string[] = [];
   let remindMinutes = 5;
@@ -154,7 +225,9 @@ export function demoActivityDetails(a: DemoActivity) {
   if (singing) {
     bring = ["水壺", "歌本"];
     remindMinutes = 30;
-    speech = "王奶奶，今天下午有唱歌班喔！記得帶水壺和歌本。";
+    speech = a.date.startsWith("2026-12")
+      ? "王奶奶，今天下午有唱歌班喔！記得準備水壺和歌本，我們一起和好朋友唱歌吧！"
+      : "王奶奶，今天下午有唱歌班喔！記得帶水壺和歌本。";
   }
   if (OUTDOOR.test(a.title)) {
     bring = ["水壺", "手機"];
@@ -164,11 +237,13 @@ export function demoActivityDetails(a: DemoActivity) {
   if (a.date === "2027-02-10" && a.time === "15:00") notes.push("長青唱歌班春節停課一次。");
   if (a.holiday === "除夕" && a.time === "10:00") speech = "今天是除夕，晚上要和家人圍爐喔！早上10點，我們來貼春聯。";
   if (a.holiday === "初一" && a.time === "10:00") speech = "王奶奶，新年快樂！早上10點，穿新衣、向家人拜年。";
+  if (dec?.note) notes.push(dec.note);
+  if (dec?.speech) speech = dec.speech;
   if (visit) speech = "王奶奶，今天早上要去北醫附醫神經內科看醫生喔！記得帶健保卡、用藥清單和日常照護紀錄本。";
   return {
     category,
     type: visit ? ("visit" as const) : singing ? ("community" as const) : /外出用餐|年夜飯/.test(a.title) ? ("meal" as const) : ("other" as const),
-    placeId: singing ? "demo-mock-community" : null,
+    placeId: singing ? "demo-mock-community" : dec?.placeId ?? null,
     bring, remindMinutes, speech, note: notes.join(""),
     visit: visit
       ? { hospital: "臺北醫學大學附設醫院（北醫附醫）", department: "神經內科", room: "", doctor: "", bring: ["健保卡", "目前用藥清單", "日常照護紀錄本", "手機"] }

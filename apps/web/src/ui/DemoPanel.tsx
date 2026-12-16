@@ -8,12 +8,14 @@ import { now } from "../lib/clock.ts";
 import { simWalk } from "../lib/geo.ts";
 import { simulateHear, voice } from "../lib/voice.ts";
 
-/** 王奶奶 2027 年 1–3 月的展示行事曆：跳到那天、提醒跳出前 5 秒 */
+/** 王奶奶 2026 年 12 月到 2027 年 3 月的展示行事曆：跳到那天、提醒跳出前 5 秒 */
 const DATES: [string, string, string][] = [
+  ["12/16 唱歌班", "2026-12-16", "14:29"], ["12/22 冬至搓湯圓", "2026-12-22", "09:54"], ["12/24 平安夜聚會", "2026-12-24", "18:24"],
+  ["12/25 聖誕同樂會", "2026-12-25", "09:54"], ["12/31 跨年回憶", "2026-12-31", "18:54"], ["1/1 元旦", "2027-01-01", "09:54"],
   ["1/13 回診前一晚", "2027-01-13", "18:59"], ["1/14 回診當天", "2027-01-14", "08:29"], ["2/5 除夕", "2027-02-05", "09:54"],
   ["3/16 學生時代相簿", "2027-03-16", "09:54"], ["3/17 唱歌班", "2027-03-17", "14:29"],
 ];
-const JUMPS: [string, string][] = [["早餐提醒", "06:59"], ["備藥提醒", "07:49"], ["吃藥提醒", "07:59"], ["早上的活動", "09:54"], ["下午的活動", "14:54"], ["每日報告", "19:59"]];
+const JUMPS: [string, string][] = [["早上的活動", "09:54"], ["下午的活動", "14:54"], ["每日報告", "19:59"]];
 const minuteBefore = (hhmm: string) => {
   const [h = 0, m = 0] = hhmm.split(":").map(Number);
   const t = (h * 60 + m + 1439) % 1440;
@@ -56,7 +58,7 @@ export function DemoPanel() {
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) simulateHear(text.trim()); setText(""); }}>
         <label>模擬長者說話{v.listening ? "（米莫正在聽）" : "（現在沒有在聽）"}<input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：吃了、帶我去看醫生" /></label><button disabled={!v.listening}>說</button>
       </form>
-      <p>選日期（王奶奶 2027 年 1–3 月的行事曆）</p>
+      <p>選日期（王奶奶 2026 年 12 月到 2027 年 3 月的行事曆）</p>
       <div>{DATES.map(([label, date, time]) => <button key={label} onClick={() => void day(date, time)}>{label}</button>)}</div>
       <p>時間快轉（同一天）</p>
       <div>{JUMPS.map(([label, time]) => <button key={label} onClick={() => void jump(time, 55)}>{label}</button>)}<button onClick={() => void leave()}>該出門了</button><button onClick={() => void jump("06:59", 55, addDays(twDate(now()), 1))}>隔天早上 7 點</button><button onClick={() => void run(() => api("/dev/clock", { body: { reset: true } }), "回到現在時間")}>回到現在</button></div>

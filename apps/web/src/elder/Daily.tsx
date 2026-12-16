@@ -13,8 +13,8 @@ import { MemoFace } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
 
 /* ---------- 今日提醒 ---------- */
-const STATUS: Record<string, string> = { done: "完成了", later: "等一下再提醒", unsure: "請家人確認", companion: "家人陪同", no_response: "沒有回應", pending: "現在", queued: "快到了" };
-const KIND_ICON: Record<string, typeof Pill> = { medication: Pill, meal: UtensilsCrossed, visit: Stethoscope, other: BellRing };
+const STATUS: Record<string, string> = { skipped: "不參加", done: "完成了", later: "等一下再提醒", unsure: "請家人確認", companion: "家人陪同", no_response: "沒有回應", pending: "現在", queued: "快到了" };
+const KIND_ICON: Record<string, typeof Pill> = { medication: Pill, meal: UtensilsCrossed, visit: Stethoscope, other: BellRing, event_soon: CalendarHeart };
 export function RemindersPage() {
   const { data } = useQuery({ queryKey: ["today", "reminders", "calendar"], queryFn: () => api<TodayReminder[]>("/elder/reminders/today") });
   const t = useNow(30_000);

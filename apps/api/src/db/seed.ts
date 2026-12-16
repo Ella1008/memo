@@ -65,20 +65,14 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     place("mock-noodle", "restaurant"),
   ]);
 
-  // 2027 年 1–3 月的 182 項活動（見 demo-calendar.ts），全部是虛構的展示資料
+  // 2026 年 12 月與 2027 年 1–3 月的活動（見 demo-calendar.ts），全部是虛構的展示資料。
+  // 不放每天固定的作息（三餐、吃藥），「今日提醒」跟著當天的行事曆走；家屬需要時可以自己新增
   const activities = DEMO_ACTIVITIES.map((a) => ({ a, d: demoActivityDetails(a) }));
   await db.insert(s.calendarEvents).values(activities.map(({ a, d }) => ({
     id: a.id, elderId, title: a.title, type: d.type, date: a.date, time: a.time, note: d.note, placeId: d.placeId, address: null,
     category: d.category, bring: d.bring, remindMinutes: d.remindMinutes, speech: d.speech,
   })));
   await db.insert(s.visitInfos).values(activities.flatMap(({ a, d }) => (d.visit ? [{ eventId: a.id, ...d.visit }] : [])));
-
-  const all = [0, 1, 2, 3, 4, 5, 6];
-  const reminder = (kind: "medication" | "meal", title: string, time: string, detail = "", prepMinutes = 0) => ({ elderId, kind, title, time, weekdays: all, detail, prepMinutes, enabled: true });
-  await db.insert(s.reminders).values([
-    reminder("meal", "早餐", "07:00"), reminder("medication", "早上的藥", "08:00", "血壓藥 1 顆，配溫開水", 10),
-    reminder("meal", "午餐", "12:00"), reminder("meal", "晚餐", "17:00"), reminder("medication", "晚上的藥", "18:00", "血壓藥 1 顆，飯後吃", 10),
-  ]);
 
   const song = (title: string, artist: string, language: string, decade: number, favorite = false) =>
     ({ id: crypto.randomUUID() as string, elderId, title, artist, language, decade, category: `${language}老歌`, favorite });

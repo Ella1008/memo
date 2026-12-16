@@ -1,6 +1,6 @@
-import { ACTIVITY_STATUS_LABEL, activityLink, activityPath, addDays, longDate, MOOD_FACE, MOOD_LABEL, MOODS, PARTICIPATION, PARTICIPATION_LABEL, spokenTime, twDate, twTime, twWeekday, WEEKDAYS } from "@memo/shared";
+import { ACTIVITY_STATUS_LABEL, activityLink, activityPath, addDays, dayMark, longDate, MOOD_FACE, MOOD_LABEL, MOODS, PARTICIPATION, PARTICIPATION_LABEL, spokenTime, twDate, twTime, twWeekday, WEEKDAYS } from "@memo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, Music, Undo2, Volume2 } from "lucide-react";
+import { Ban, Camera, Check, PartyPopper, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, Music, Undo2, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, message } from "../lib/api.ts";
@@ -42,7 +42,8 @@ export function CalendarPage() {
   const on = (d: string) => data?.filter((e) => e.date === d) ?? [];
   const list = on(picked);
   const upNext = picked === today ? list.find((e) => (e.record?.status ?? "pending") !== "done" && e.record?.status !== "skipped") : undefined;
-  const read = () => void say(list.length ? `${dayWord(picked, today)}有${list.length}項活動。${list.map((e) => `${e.time ? spokenTime(e.time) : ""}，${plain(e.title)}`).join("。")}。` : `${dayWord(picked, today)}沒有安排活動。`);
+  const pickedMark = dayMark(picked);
+  const read = () => void say((pickedMark ? `${dayWord(picked, today)}是${pickedMark.name}${pickedMark.off ? "，放假的日子" : ""}。` : "") + (list.length ? `${dayWord(picked, today)}有${list.length}項活動。${list.map((e) => `${e.time ? spokenTime(e.time) : ""}，${plain(e.title)}`).join("。")}。` : `${dayWord(picked, today)}沒有安排活動。`));
   const [y, m] = month.split("-").map(Number);
   return (
     <Page title={`${y}年${m}月`} className="cal" side={
@@ -57,15 +58,25 @@ export function CalendarPage() {
         {WEEKDAYS.map((w) => <b key={w}>{w}</b>)}
         {days.map((d) => {
           const es = on(d);
+          const mark = dayMark(d);
+          const tail = `${d === today ? "，今天" : ""}${es.length ? `，有 ${es.length} 項活動` : ""}`;
+          const dots = es.length > 0 && <i className="dots" aria-hidden>{es.slice(0, 3).map((e) => <i key={e.id} className={`dot cat-${e.category}`} />)}</i>;
+          const cls = `${d === today ? "today" : ""} ${d.startsWith(month) ? "" : "dim"} ${mark?.off ? "off" : ""}`;
+          if (!mark) return <button key={d} className={cls} aria-pressed={d === picked} aria-label={`${longDate(d)}${tail}`} onClick={() => setPicked(d)}>{Number(d.slice(8))}{dots}</button>;
+          // 有節日的格子：名稱直接由畫面上的字組成（語音操作說「7 大雪」對得上），其餘說明只給螢幕閱讀器
+          const short = mark.name.endsWith("連假") && !mark.name.startsWith("春節") ? "連假" : mark.name.split(/[、・]/)[0]!;
+          const [md, weekday] = longDate(d).split(" ");
           return (
-            <button key={d} className={`${d === today ? "today" : ""} ${d.startsWith(month) ? "" : "dim"}`} aria-pressed={d === picked} aria-label={`${longDate(d)}${d === today ? "，今天" : ""}${es.length ? `，有 ${es.length} 項活動` : ""}`} onClick={() => setPicked(d)}>
-              {Number(d.slice(8))}{es.length > 0 && <i className="dots" aria-hidden>{es.slice(0, 3).map((e) => <i key={e.id} className={`dot cat-${e.category}`} />)}</i>}
+            <button key={d} className={cls} aria-pressed={d === picked} onClick={() => setPicked(d)}>
+              <span className="sr-only">{md!.split("月")[0]}月</span>{Number(d.slice(8))}<span className="sr-only">日 {weekday}，</span>
+              <small className="day-mark">{!mark.off && <PartyPopper aria-hidden />}{short}</small>
+              <span className="sr-only">{short !== mark.name ? `（${mark.name}）` : ""}{mark.off ? "，放假" : ""}{tail}</span>{dots}
             </button>
           );
         })}
       </div>
       <section className="cal-day" aria-labelledby="cal-day-title">
-        <h2 id="cal-day-title">{picked === today ? `今天　${longDate(picked)}` : longDate(picked)}</h2>
+        <h2 id="cal-day-title">{picked === today ? `今天　${longDate(picked)}` : longDate(picked)}{pickedMark && <span className={`day-tag ${pickedMark.off ? "off" : ""}`}>{pickedMark.off ? "放假　" : <PartyPopper aria-hidden />}{pickedMark.name}</span>}</h2>
         {list.map((e) => <ActivityCard key={e.id} e={e} today={today} next={e === upNext} />)}
         {data && list.length === 0 && <p className="empty">這天沒有安排活動。</p>}
         <p className="cal-note">米莫畫面開著的時候，時間到了會在畫面上提醒您。這不是手機的背景通知，關掉米莫就不會響。</p>
@@ -74,7 +85,7 @@ export function CalendarPage() {
   );
 }
 
-const LINK_ICON = { memory: Images, songs: Music, game: Gamepad2 } as const;
+const LINK_ICON = { memory: Images, album: Camera, songs: Music, game: Gamepad2 } as const;
 
 function ActivityCard({ e, today, next }: { e: CalEvent; today: string; next: boolean }) {
   const qc = useQueryClient();

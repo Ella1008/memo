@@ -299,6 +299,15 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .cal-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; border: .2rem solid transparent; border-radius: 1rem; background: #fff; font-size: 1.9rem; font-weight: 600; line-height: 1.1; min-height: 0; padding: 0; }
 .cal-grid .dim { background: none; color: #55706a; font-weight: 500; }
 .cal-grid .today { border-color: var(--green); }
+/* 放假的日子日期用紅色；節慶、節氣只有節日圖示 */
+.cal-grid .off { color: var(--red); }
+.cal-grid .day-mark { display: flex; align-items: center; gap: .15rem; max-width: 100%; overflow: hidden; white-space: nowrap; font-size: 1.25rem; font-weight: 700; color: #6b4b00; }
+.cal-grid .off .day-mark { color: var(--red); }
+.cal-grid [aria-pressed="true"] .day-mark { color: #fff; }
+.cal-grid .day-mark svg { width: 1.1rem; height: 1.1rem; flex: none; }
+.day-tag { display: inline-flex; align-items: center; gap: .35rem; margin-left: 1rem; padding: .1rem .75rem; border-radius: 99rem; background: #fff4cc; color: #5a3f00; font-size: .8em; vertical-align: middle; }
+.day-tag.off { background: var(--red-soft); color: var(--red); }
+.day-tag svg { width: 1.2em; height: 1.2em; }
 .cal-grid [aria-pressed="true"] { background: var(--green); color: #fff; }
 .dots { display: flex; gap: .3rem; }
 .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--cat); box-shadow: 0 0 0 .12rem #fff; }

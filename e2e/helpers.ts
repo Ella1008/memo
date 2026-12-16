@@ -8,7 +8,8 @@ export const twToday = (offset = 0) => new Date(Date.now() + offset * 86400_000)
 
 /**
  * 還原展示資料並把時間設在某一刻。
- * 展示行事曆在 2027 年 1–3 月；testEvents 為 true 時，另外在這一天加上測試用的 10:00 回診（走路到安心紀念醫院）和 15:00 唱歌班
+ * 展示行事曆在 2026 年 12 月與 2027 年 1–3 月；testEvents 為 true 時，另外在這一天加上測試用的 10:00 回診（走路到安心紀念醫院）和 15:00 唱歌班，
+ * 以及每天的三餐、吃藥提醒（展示資料本身沒有每天固定的作息）
  */
 export async function reset(p: Page, time = "06:30", date = twToday(), testEvents = true) {
   await post(p, "/auth/family", { email: "family@example.com", password: "memo-demo" });
@@ -19,6 +20,11 @@ export async function reset(p: Page, time = "06:30", date = twToday(), testEvent
   const event = { note: "", address: null, visit: null, bring: [], remindMinutes: 5, speech: "" };
   await post(p, "/family/events", { ...event, title: "定期回診", type: "visit", date, time: "10:00", placeId: "demo-mock-hospital", category: "medical", visit: { hospital: "安心紀念醫院", department: "神經內科", room: "第 5 診間", doctor: "林", bring: ["健保卡", "藥單"] } });
   await post(p, "/family/events", { ...event, title: "長青唱歌班", type: "community", date, time: "15:00", placeId: "demo-mock-community", category: "social", bring: ["水壺"] });
+  const weekdays = [0, 1, 2, 3, 4, 5, 6];
+  for (const [kind, title, time, detail, prepMinutes] of [
+    ["meal", "早餐", "07:00", "", 0], ["medication", "早上的藥", "08:00", "醫師開的藥 1 顆，配溫開水", 10],
+    ["meal", "午餐", "12:00", "", 0], ["meal", "晚餐", "17:00", "", 0], ["medication", "晚上的藥", "18:00", "醫師開的藥 1 顆，飯後吃", 10],
+  ] as const) await post(p, "/family/reminders", { kind, title, time, weekdays, detail, prepMinutes, enabled: true });
 }
 export const clock = (p: Page, time: string, date = twToday(), second = 0) => post(p, "/dev/clock", { date, time, second });
 export const mapsDown = (p: Page, down: boolean) => post(p, "/dev/maps", { down });

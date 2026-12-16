@@ -1,11 +1,11 @@
 import {
   ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
-  TripCreate, TripFinish, TripPosition, TripStart, twDate,
+  spokenTime, TripCreate, TripFinish, TripPosition, TripStart, twDate, twDateTime,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
-  calendarEvents, deviceStatus, familyMembers, healthReports, interactionLogs, materials, moodLogs, occurrences, photoRecords, places, playlists, songs, visitInfos,
+  activityLogs, calendarEvents, deviceStatus, familyMembers, healthReports, interactionLogs, materials, moodLogs, occurrences, photoRecords, places, playlists, songs, visitInfos,
 } from "../db/schema.ts";
 import { ACTIVITIES } from "../adapters/ai.ts";
 import { sessionOf } from "../services/auth.ts";
@@ -57,13 +57,23 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
       ]);
       const byKey = new Map<string, (typeof done)[number]>();
       for (const o of done.sort((a, b) => +a.scheduledFor - +b.scheduledFor)) byKey.set(o.dedupeKey.replace(/#\d+$/, ""), o);
-      return due
+      const rules = due
         .filter((d) => twDate(d.scheduledFor) === today && ["medication", "meal", "visit", "other"].includes(d.kind) && !d.dedupeKey.startsWith("visit-soon"))
-        .sort((a, b) => +a.scheduledFor - +b.scheduledFor)
         .map((d) => {
           const o = byKey.get(d.dedupeKey);
-          return { key: d.dedupeKey, kind: d.kind, title: d.title, at: d.scheduledFor.toISOString(), detail: d.lines.map((l) => l.value).join("　"), status: o ? toView(o).status : null };
+          return { key: d.dedupeKey, kind: d.kind as string, title: d.title, at: d.scheduledFor.toISOString(), detail: d.lines.map((l) => l.value).join("　"), status: o ? (toView(o).status as string) : null };
         });
+      // 今天行事曆上的活動（回診上面已經有了）；完成、延後、不參加照活動紀錄顯示
+      const events = await db.select({ e: calendarEvents, v: visitInfos, log: activityLogs }).from(calendarEvents)
+        .leftJoin(visitInfos, eq(visitInfos.eventId, calendarEvents.id)).leftJoin(activityLogs, eq(activityLogs.eventId, calendarEvents.id))
+        .where(and(eq(calendarEvents.elderId, elder.id), eq(calendarEvents.date, today)));
+      const LOG_STATUS = { done: "done", postponed: "later", skipped: "skipped", pending: null } as const;
+      const activities = events.filter(({ e, v }) => e.time && !v).map(({ e, log }) => ({
+        key: `event:${e.id}`, kind: "event_soon", title: e.title, at: twDateTime(e.date, e.time!).toISOString(),
+        detail: [spokenTime(e.time!), e.bring.length ? `要帶${e.bring.join("、")}` : ""].filter(Boolean).join("　"),
+        status: log ? LOG_STATUS[log.status] : null,
+      }));
+      return [...rules, ...activities].sort((a, b) => a.at.localeCompare(b.at));
     });
 
     /* ---------- 行事曆與出行 ---------- */
