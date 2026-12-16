@@ -1,9 +1,11 @@
 import { addDays, twDate } from "@memo/shared";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { MOCK_PLACES } from "../adapters/maps-mock.ts";
 import { MockRobot } from "../adapters/robot.ts";
 import type { Ctx } from "../services/context.ts";
-import { saveFile } from "../services/files.ts";
+import { saveFile, sniff } from "../services/files.ts";
 import { hashSecret } from "../services/security.ts";
 import { SCENES } from "./scenes.ts";
 import * as s from "./schema.ts";
@@ -96,7 +98,25 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     const file = await saveFile(ctx, elderId, Buffer.from(svg), "image/svg+xml");
     return { id, elderId, fileId: file.id, media: "photo" as const, source: "系統內建示意插圖", createdAt: now, ...m };
   };
+  // AI 生成的懷舊情境示意圖，不是長者真實的人生經歷。說明只寫畫面上看得到的，年代與故事留空
+  const photo = async (id: string, name: string, m: Pick<typeof s.materials.$inferInsert, "title" | "category" | "place" | "people">) => {
+    const bytes = readFileSync(join(ctx.env.DEMO_PHOTOS_DIR, name));
+    const kind = sniff(bytes);
+    if (kind?.media !== "photo") throw new Error(`${name} 不是照片`);
+    const file = await saveFile(ctx, elderId, bytes, kind.mime);
+    // 比插圖晚一點建立，長者端會先看到照片
+    return { id, elderId, fileId: file.id, media: "photo" as const, source: "AI生成・懷舊情境示意圖", era: "", story: "", createdAt: new Date(now.getTime() + 1000), ...m };
+  };
   await db.insert(s.materials).values([
+    await photo("demo-photo-pinwheel", "childhood-pinwheel.jpg", { title: "在三合院前拿風車", category: "childhood", place: "三合院", people: "" }),
+    await photo("demo-photo-butterfly", "childhood-butterfly.jpg", { title: "在稻田邊追蝴蝶", category: "childhood", place: "稻田小路", people: "" }),
+    await photo("demo-photo-reading", "childhood-reading.jpg", { title: "坐在窗邊看故事書", category: "childhood", place: "家裡", people: "" }),
+    await photo("demo-photo-classroom", "school-classroom.jpg", { title: "在教室裡", category: "school", place: "北一女", people: "" }),
+    await photo("demo-photo-volleyball", "school-volleyball.jpg", { title: "運動會打排球", category: "school", place: "學校操場", people: "同學" }),
+    await photo("demo-photo-friends", "school-friends.jpg", { title: "和同學在樹下聊天", category: "school", place: "北一女", people: "同學" }),
+    await photo("demo-photo-health-talk", "work-health-talk.jpg", { title: "社區健康宣導", category: "work", place: "社區", people: "社區的長輩" }),
+    await photo("demo-photo-relief", "work-relief-tent.jpg", { title: "在醫療站整理藥品", category: "work", place: "醫療帳篷", people: "" }),
+    await photo("demo-photo-clinic", "work-clinic.jpg", { title: "義診", category: "work", place: "", people: "" }),
     await scene("demo-street-now", SCENES.streetNow(), { title: "現在的老街", category: "hometown", era: "2020 年代", place: "台南老街", people: "", story: "" }),
     await scene("demo-street-then", SCENES.streetThen(), { title: "以前的老街", category: "hometown", era: "1960 年代", place: "台南老街", people: "", story: "以前街上有很多小店。", pairedNowId: "demo-street-now" }),
     await scene("demo-school-now", SCENES.schoolNow(), { title: "現在的學校", category: "school", era: "2020 年代", place: "示範國小", people: "", story: "" }),
@@ -109,7 +129,9 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     await scene("demo-lanterns", SCENES.lanterns(), { title: "廟口的燈籠", category: "festival", era: "1960 年代", place: "廟口", people: "", story: "" }),
   ]);
 
-  await db.insert(s.deviceStatus).values({ elderId, battery: 86, dock: "undocked", updatedAt: now });
+  // 排程器每秒會寫電量，重設途中它可能已經先寫回一筆，所以用 upsert
+  const device = { elderId, battery: 86, dock: "undocked" as const, updatedAt: now };
+  await db.insert(s.deviceStatus).values(device).onConflictDoUpdate({ target: s.deviceStatus.elderId, set: device });
   const robot = ctx.robots.get(elderId);
   if (robot instanceof MockRobot) {
     robot.state = "undocked";

@@ -6,7 +6,7 @@
   "outputDirectory": "apps/web/dist",
   "regions": ["hkg1"],
   "functions": {
-    "api/index.js": { "maxDuration": 300, "includeFiles": "{apps/api/drizzle/**,node_modules/@electric-sql/pglite/dist/*}" }
+    "api/index.js": { "maxDuration": 300, "includeFiles": "{apps/api/drizzle/**,apps/api/demo-photos/*,node_modules/@electric-sql/pglite/dist/*}" }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },

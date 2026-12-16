@@ -117,7 +117,7 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
     app.post<WithId>("/chats/:id/end", async (req) => endChat(ctx, req.elder, req.params.id));
 
     /* ---------- 回憶時光 ---------- */
-    app.get("/materials", async ({ elder }) => db.select().from(materials).where(eq(materials.elderId, elder.id)).orderBy(asc(materials.title)));
+    app.get("/materials", async ({ elder }) => db.select().from(materials).where(eq(materials.elderId, elder.id)).orderBy(desc(materials.createdAt), asc(materials.title)));
     app.post<WithId & { Body: { asked?: unknown } }>("/materials/:id/question", async (req) => {
       const [m] = await db.select().from(materials).where(and(eq(materials.id, req.params.id), eq(materials.elderId, req.elder.id)));
       if (!m) throw notFound("這張照片");

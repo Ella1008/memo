@@ -19,6 +19,8 @@ const Env = z
     DATA_DIR: z.string().default(`${root}apps/api/.data`),
     WEB_DIST: z.string().default(`${root}apps/web/dist`),
     MIGRATIONS_DIR: z.string().default(`${root}apps/api/drizzle`),
+    /** 展示長者的回憶照片 */
+    DEMO_PHOTOS_DIR: z.string().default(`${root}apps/api/demo-photos`),
     COOKIE_SECURE: flag(production),
     TRUST_PROXY: flag(false),
     /** 推送連線最長秒數，0 代表不限。平台會強制切斷長連線時，提早自己換線 */

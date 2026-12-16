@@ -17,6 +17,7 @@ COPY --from=build /app/packages/shared ./packages/shared
 COPY --from=build /app/apps/api/package.json ./apps/api/
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/drizzle ./apps/api/drizzle
+COPY --from=build /app/apps/api/demo-photos ./apps/api/demo-photos
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 RUN mkdir /data && chown node /data
 VOLUME /data

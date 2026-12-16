@@ -10,6 +10,7 @@ import { chats, elders, files, locationPoints, mapsUsage, users } from "../src/d
 import { seedDemo } from "../src/db/seed.ts";
 import { createAccount } from "../src/services/accounts.ts";
 import { sniff } from "../src/services/files.ts";
+import { sha256 } from "../src/services/security.ts";
 import { harness, type Harness } from "./helpers.ts";
 
 const D = "2026-03-02"; // 星期一
@@ -385,7 +386,7 @@ describe("隱私", () => {
     form.append("file", new Blob([jpeg], { type: "image/jpeg" }), "a.jpg");
     const up = await h.app.inject({ method: "POST", url: "/api/elder/photos", cookies: h.cookies.elder, payload: form });
     expect(up.statusCode).toBe(200);
-    const rows = await h.ctx.db.select().from(files).where(eq(files.mime, "image/jpeg"));
+    const rows = await h.ctx.db.select().from(files).where(eq(files.sha256, sha256(jpeg)));
     const url = `/api/files/${rows[0]!.id}`;
     expect((await h.app.inject({ url, cookies: h.cookies.elder })).rawPayload.equals(jpeg)).toBe(true);
     expect((await h.app.inject({ url, cookies: h.cookies.family })).statusCode).toBe(403);
