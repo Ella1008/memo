@@ -13,7 +13,7 @@ import { elderContext, endChat, sendChat, startChat } from "../services/chat.ts"
 import { latestConsent, setConsent } from "../services/consent.ts";
 import { withAi, type Ctx } from "../services/context.ts";
 import { AppError, notFound } from "../services/errors.ts";
-import { saveUpload } from "../services/files.ts";
+import { removeFile, saveUpload } from "../services/files.ts";
 import { currentOccurrence, respond, toView } from "../services/occurrences.ts";
 import { dueItems } from "../services/scheduler.ts";
 import { elderActivity, monthActivities } from "../services/activities.ts";
@@ -151,6 +151,20 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
       await db.insert(moodLogs).values({ elderId: req.elder.id, mood: b.mood, note: b.note, reply: value.reply, createdAt: ctx.clock.now() });
       ctx.bus.changed(req.elder.id, "moods");
       return { reply: value.reply, activity: value.activity, activityLabel: ACTIVITIES[value.activity], provider };
+    });
+    /** 長者自己的相簿：拍照記錄的照片，連同當時在做什麼、覺得怎麼樣 */
+    app.get("/photos", async ({ elder }) => {
+      const rows = await db.select({ p: photoRecords, h: healthReports }).from(photoRecords).leftJoin(healthReports, eq(healthReports.photoId, photoRecords.id))
+        .where(eq(photoRecords.elderId, elder.id)).orderBy(desc(photoRecords.createdAt)).limit(200);
+      return rows.map(({ p, h }) => ({ id: p.id, fileId: p.fileId, createdAt: p.createdAt, activity: h?.activity ?? "", feeling: h?.feeling ?? "" }));
+    });
+    /** 長者說不要留：照片檔一起刪掉；當時的回答還在，只是不再連著照片 */
+    app.delete<WithId>("/photos/:id", async (req) => {
+      const [p] = await db.delete(photoRecords).where(and(eq(photoRecords.id, req.params.id), eq(photoRecords.elderId, req.elder.id))).returning();
+      if (!p) throw notFound("這張照片");
+      await removeFile(ctx, p.fileId);
+      ctx.bus.changed(req.elder.id, "photos");
+      return { ok: true };
     });
     app.post("/photos", async (req) => {
       const part = await req.file();

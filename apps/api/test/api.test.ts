@@ -6,7 +6,7 @@ import { MockMaps } from "../src/adapters/maps-mock.ts";
 import { toE164 } from "../src/adapters/notify.ts";
 import { MockRobot } from "../src/adapters/robot.ts";
 import { EncryptedStorage, S3Storage, type Storage } from "../src/adapters/storage.ts";
-import { chats, elders, files, locationPoints, mapsUsage, users } from "../src/db/schema.ts";
+import { chats, elders, files, healthReports, locationPoints, mapsUsage, users } from "../src/db/schema.ts";
 import { seedDemo } from "../src/db/seed.ts";
 import { createAccount } from "../src/services/accounts.ts";
 import { sniff } from "../src/services/files.ts";
@@ -397,6 +397,29 @@ describe("隱私", () => {
     expect((await h.app.inject({ url })).statusCode).toBe(404);
     await consent("photo_share", true);
     expect((await h.app.inject({ url, cookies: h.cookies.family })).statusCode).toBe(200);
+  });
+  it("拍照記錄放進長者自己的相簿，連同當時在做什麼", async () => {
+    const form = new FormData();
+    form.append("file", new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { type: "image/jpeg" }), "a.jpg");
+    const up = await h.app.inject({ method: "POST", url: "/api/elder/photos", cookies: h.cookies.elder, payload: form });
+    const { id } = up.json() as { id: string };
+    expect((await h.call("elder", "POST", "/health", { activity: "看電視", feeling: "很好", photoId: id })).status).toBe(200);
+    const album = (await h.call("elder", "GET", "/photos")).body as { id: string; fileId: string; activity: string; feeling: string }[];
+    expect(album[0]).toMatchObject({ id, activity: "看電視", feeling: "很好" });
+    expect((await h.app.inject({ url: `/api/files/${album[0]!.fileId}`, cookies: h.cookies.elder })).statusCode).toBe(200);
+  });
+  it("長者說不要留，照片和檔案一起拿掉，回答還在", async () => {
+    const form = new FormData();
+    form.append("file", new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9])], { type: "image/jpeg" }), "a.jpg");
+    const { id } = (await h.app.inject({ method: "POST", url: "/api/elder/photos", cookies: h.cookies.elder, payload: form })).json() as { id: string };
+    await h.call("elder", "POST", "/health", { activity: "散步", feeling: "很好", photoId: id });
+    const before = (await h.call("elder", "GET", "/photos")).body as { id: string; fileId: string }[];
+    const fileId = before.find((p) => p.id === id)!.fileId;
+    expect((await h.call("elder", "DELETE", `/photos/${id}`)).status).toBe(200);
+    expect(((await h.call("elder", "GET", "/photos")).body as { id: string }[]).some((p) => p.id === id)).toBe(false);
+    expect((await h.app.inject({ url: `/api/files/${fileId}`, cookies: h.cookies.elder })).statusCode).toBe(404);
+    expect((await h.ctx.db.select().from(healthReports).where(eq(healthReports.activity, "散步"))).at(-1)).toMatchObject({ photoId: null });
+    expect((await h.call("elder", "DELETE", `/photos/${id}`)).status).toBe(404);
   });
 });
 

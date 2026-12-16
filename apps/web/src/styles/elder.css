@@ -215,6 +215,15 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .memory-grid .tile svg { grid-row: 1 / 3; width: 6rem; height: 6rem; align-self: center; }
 .tunnel-entry { display: flex; align-items: center; justify-content: center; gap: 1.5rem; min-height: 7rem; border-radius: 1.75rem; background: var(--ink); color: #fff; text-decoration: none; font-size: 1.8rem; }
 .tunnel-entry svg { width: 3.5rem; height: 3.5rem; }
+.memory-entries { display: flex; gap: 1.25rem; }
+.memory-entries > * { flex: 1; }
+.album-entry { background: var(--green); }
+.album-notes { display: grid; gap: 1.5rem; margin: 0; }
+.album-notes dt { font-size: 1.7rem; color: var(--ink-2); }
+.album-notes dd { margin: 0; font-family: var(--display); font-size: 3rem; line-height: 1.3; }
+.album-confirm { display: grid; gap: 1.25rem; padding: 1.5rem; border-radius: 1.5rem; background: var(--red-soft); }
+.album-confirm p { margin: 0; font-family: var(--display); font-size: 2.4rem; line-height: 1.4; }
+.album-confirm .btn { flex: 1; }
 .tunnel-entry b { font-family: var(--display); font-weight: 400; font-size: 2.6rem; margin-right: 1.5rem; vertical-align: middle; }
 .viewer .page-body { display: grid; grid-template-columns: 41rem 1fr; gap: 2rem; }
 .viewer figure { min-height: 0; display: grid; grid-template-rows: 1fr auto; gap: .75rem; }

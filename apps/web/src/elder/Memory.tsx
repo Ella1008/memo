@@ -1,6 +1,6 @@
 import { CATEGORY_LABEL, MATERIAL_CATEGORIES } from "@memo/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Baby, BookOpen, BriefcaseBusiness, Hourglass, Lamp, MoveHorizontal, Store, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Baby, BookOpen, BriefcaseBusiness, Camera, Hourglass, Lamp, MoveHorizontal, Store, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../lib/api.ts";
@@ -25,7 +25,10 @@ export function MemoryPage() {
           return <Link key={c} to={c} className={`tile tone-${TONE[c]}`}><Icon aria-hidden /><span>{CATEGORY_LABEL[c]}</span><small>{n} 張</small></Link>;
         })}
       </div>
-      {tunnels.length > 0 && <Link to="tunnel" className="tunnel-entry"><Hourglass aria-hidden /><span><b>時光隧道</b>看看同一個地方，以前和現在</span></Link>}
+      <div className="memory-entries">
+        <Link to="/elder/album" className="tunnel-entry album-entry"><Camera aria-hidden /><span><b>我的相簿</b>米莫幫您拍的照片</span></Link>
+        {tunnels.length > 0 && <Link to="tunnel" className="tunnel-entry"><Hourglass aria-hidden /><span><b>時光隧道</b>看看同一個地方，以前和現在</span></Link>}
+      </div>
     </Page>
   );
 }

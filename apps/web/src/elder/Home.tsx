@@ -28,6 +28,7 @@ export function routeFor(text: string): string {
   if (/(行事曆|行程|有什麼事|幾號)/.test(text)) return "/elder/calendar";
   if (/(怎麼去|帶我|帶路|回家|出門|我要去|我想去|去找|看醫生)/.test(text)) return `/elder/go?ask=${q}`;
   if (/(歌|音樂|唱)/.test(text)) return `/elder/songs?ask=${q}`;
+  if (/(相簿|我拍的|拍過的)/.test(text)) return "/elder/album";
   if (/(拍照|照相|拍一張)/.test(text)) return "/elder/photo";
   if (/(照片|以前|回憶)/.test(text)) return "/elder/memory";
   if (/(吃藥|提醒)/.test(text)) return "/elder/reminders";

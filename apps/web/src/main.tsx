@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, StrictMode, Suspense, useLayoutEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
+import { AlbumPage } from "./elder/Album.tsx";
 import { ChatPage } from "./elder/Chat.tsx";
 import { CalendarPage } from "./elder/Calendar.tsx";
 import { FamilyPage, MoodPage, RemindersPage, SettingsPage } from "./elder/Daily.tsx";
@@ -54,7 +55,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <ElderHome /> }, { path: "chat", element: <ChatPage /> }, { path: "memory", element: <MemoryPage /> }, { path: "memory/tunnel", element: <TimeTunnel /> }, { path: "memory/:category", element: <MemoryCategory /> },
       { path: "songs", element: <SongsPage /> }, { path: "reminders", element: <RemindersPage /> }, { path: "family", element: <FamilyPage /> }, { path: "mood", element: <MoodPage /> }, { path: "calendar", element: <CalendarPage /> }, { path: "games/:kind", element: <GamePage /> },
-      { path: "photo", element: <PhotoPage /> }, { path: "go", element: <GoPage /> }, { path: "nav/:id", element: <NavigatePage /> }, { path: "nav/plan/:planId", element: <NavigatePage /> }, { path: "help", element: <HelpPage /> }, { path: "settings", element: <SettingsPage /> },
+      { path: "photo", element: <PhotoPage /> }, { path: "album", element: <AlbumPage /> }, { path: "go", element: <GoPage /> }, { path: "nav/:id", element: <NavigatePage /> }, { path: "nav/plan/:planId", element: <NavigatePage /> }, { path: "help", element: <HelpPage /> }, { path: "settings", element: <SettingsPage /> },
     ],
   },
   { path: "/family/*", element: <Family /> },
