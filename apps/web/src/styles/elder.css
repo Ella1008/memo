@@ -375,9 +375,6 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .person small { display: block; font-family: var(--body); }
 .person .btn { width: 100%; }
 .avatar { width: 8rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--green-soft); color: var(--green); font-family: var(--display); font-size: 4rem; }
-.family-photo { position: relative; border-radius: 2rem; overflow: hidden; color: #fff; text-decoration: none; min-height: 0; }
-.family-photo img { width: 100%; height: 100%; object-fit: cover; }
-.family-photo span { position: absolute; inset: auto 0 0; padding: 1rem; background: rgb(11 40 34 / .88); text-align: center; font-size: 1.9rem; font-weight: 700; }
 .moods { height: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.25rem; align-items: center; }
 .mood { height: 22rem; display: grid; place-content: center; justify-items: center; gap: .75rem; border: .3rem solid var(--line); border-radius: 2rem; background: #fff; font-family: var(--display); font-size: 2.15rem; }
 .mood span { font-size: 7rem; line-height: 1.2; }

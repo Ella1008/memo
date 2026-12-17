@@ -8,7 +8,6 @@ import { useNow } from "../lib/clock.ts";
 import type { TodayReminder } from "../lib/types.ts";
 import { say, stopPageVoice } from "../lib/voice.ts";
 import { useContacts, useMe } from "./hooks.ts";
-import { useMaterials } from "./Memory.tsx";
 import { MemoFace } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
 
@@ -38,7 +37,6 @@ export function RemindersPage() {
 /* ---------- 我的家人 ---------- */
 export function FamilyPage() {
   const { data } = useContacts();
-  const photos = useMaterials().data?.filter((m) => m.category === "family" && m.media === "photo") ?? [];
   const tel = (p: string) => p.replace(/[^\d+]/g, "");
   return (
     <Page title="我的家人">
@@ -48,7 +46,6 @@ export function FamilyPage() {
             {c.phone && <><a className="btn btn-xl btn-yes" href={`tel:${tel(c.phone)}`}><Phone aria-hidden />打電話</a><a className="btn btn-lg btn-plain" href={`sms:${tel(c.phone)}`}><MessageSquareText aria-hidden />傳簡訊</a></>}</article>
         ))}
         {data?.length === 0 && <p className="empty">還沒有家人的資料。</p>}
-        {photos[0] && <Link to="/elder/memory/family" className="family-photo"><img src={`/api/files/${photos[0].fileId}`} alt={photos[0].title} /><span>看家人的照片</span></Link>}
       </div>
     </Page>
   );
