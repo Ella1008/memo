@@ -469,7 +469,7 @@ describe("電量、報告、素材", () => {
     await vi.waitFor(async () => expect((await notices()).filter((n) => n.title.includes("的報告"))).toMatchObject([{ channel: "line", status: "sent" }]));
   });
   it("修改素材說明不會動到原始照片", async () => {
-    const [m] = (await h.call("family", "GET", "/materials")).body.filter((x: { id: string }) => x.id === "demo-street-then");
+    const [m] = (await h.call("family", "GET", "/materials")).body.filter((x: { id: string }) => x.id === "demo-photo-hometown-street");
     const hash = async () => (await h.ctx.db.select().from(files).where(eq(files.id, m.fileId)))[0]!.sha256;
     const before = await hash();
     const r = await h.call("family", "PUT", `/materials/${m.id}`, { title: "改名", category: "hometown", era: "1960", place: "", people: "", source: "", story: "", pairedNowId: null });

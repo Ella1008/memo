@@ -8,7 +8,6 @@ import type { Ctx } from "../services/context.ts";
 import { saveFile, sniff } from "../services/files.ts";
 import { hashSecret } from "../services/security.ts";
 import { DEMO_ACTIVITIES, DEMO_HOSPITAL_ID, demoActivityDetails } from "./demo-calendar.ts";
-import { SCENES } from "./scenes.ts";
 import * as s from "./schema.ts";
 
 export const DEMO = { elderId: "demo-elder", deviceCode: "demo", pin: "1234", email: "family@example.com", password: "memo-demo" } as const;
@@ -91,17 +90,13 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
   await db.insert(s.songs).values(songs);
   await db.insert(s.playlists).values({ elderId, name: "下午慢慢聽", songIds: [songs[0]!.id, songs[4]!.id, songs[5]!.id] });
 
-  const scene = async (id: string, svg: string, m: Omit<typeof s.materials.$inferInsert, "id" | "elderId" | "fileId" | "media" | "source" | "createdAt">) => {
-    const file = await saveFile(ctx, elderId, Buffer.from(svg), "image/svg+xml", `file-${id}`);
-    return { id, elderId, fileId: file.id, media: "photo" as const, source: "系統內建示意插圖", createdAt: now, ...m };
-  };
   // AI 生成的懷舊情境示意圖，不是長者真實的人生經歷。說明只寫畫面上看得到的，年代與故事留空
   const photo = async (id: string, name: string, m: Pick<typeof s.materials.$inferInsert, "title" | "category" | "place" | "people">) => {
     const bytes = readFileSync(join(ctx.env.DEMO_PHOTOS_DIR, name));
     const kind = sniff(bytes);
     if (kind?.media !== "photo") throw new Error(`${name} 不是照片`);
     const file = await saveFile(ctx, elderId, bytes, kind.mime, `file-${id}`);
-    // 比插圖晚一點建立，長者端會先看到照片
+    // 比其他示範資料晚一點建立，長者端會先看到照片
     return { id, elderId, fileId: file.id, media: "photo" as const, source: "AI生成・懷舊情境示意圖", era: "", story: "", createdAt: new Date(now.getTime() + 1000), ...m };
   };
   await db.insert(s.materials).values([
@@ -123,16 +118,6 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     await photo("demo-photo-festival-new-year", "festival-new-year.jpg", { title: "過年全家圍爐、拿紅包", category: "festival", place: "家裡", people: "全家人" }),
     await photo("demo-photo-festival-temple-snacks", "festival-temple-snacks.jpg", { title: "過年逛廟口小吃街", category: "festival", place: "廟前的街上，有燒仙草、花生湯、年糕", people: "一家人和逛街的人" }),
     await photo("demo-photo-festival-shopping", "festival-new-year-shopping.jpg", { title: "熱鬧的年貨大街", category: "festival", place: "通往廟口的街上", people: "辦年貨的人" }),
-    await scene("demo-street-now", SCENES.streetNow(), { title: "現在的老街", category: "hometown", era: "2020 年代", place: "台南老街", people: "", story: "" }),
-    await scene("demo-street-then", SCENES.streetThen(), { title: "以前的老街", category: "hometown", era: "1960 年代", place: "台南老街", people: "", story: "以前街上有很多小店。", pairedNowId: "demo-street-now" }),
-    await scene("demo-school-now", SCENES.schoolNow(), { title: "現在的學校", category: "school", era: "2020 年代", place: "示範國小", people: "", story: "" }),
-    await scene("demo-school-then", SCENES.schoolThen(), { title: "以前的學校", category: "school", era: "1950 年代", place: "示範國小", people: "", story: "木造教室，旁邊有一棵大榕樹。", pairedNowId: "demo-school-now" }),
-    await scene("demo-station-now", SCENES.stationNow(), { title: "現在的火車站", category: "childhood", era: "2020 年代", place: "火車站", people: "", story: "" }),
-    await scene("demo-station-then", SCENES.stationThen(), { title: "以前的火車站", category: "childhood", era: "1950 年代", place: "火車站", people: "", story: "", pairedNowId: "demo-station-now" }),
-    await scene("demo-grocery", SCENES.grocery(), { title: "柑仔店", category: "childhood", era: "1950 年代", place: "巷口", people: "", story: "玻璃罐裡裝滿糖果。" }),
-    await scene("demo-sewing", SCENES.sewing(), { title: "縫紉機", category: "work", era: "1970 年代", place: "成衣廠", people: "", story: "以前在成衣廠做車縫。" }),
-    await scene("demo-table", SCENES.table(), { title: "一家人吃飯", category: "family", era: "1970 年代", place: "家裡", people: "全家人", story: "" }),
-    await scene("demo-lanterns", SCENES.lanterns(), { title: "廟口的燈籠", category: "festival", era: "1960 年代", place: "廟口", people: "", story: "" }),
   ]);
 
   // 排程器每秒會寫電量，重設途中它可能已經先寫回一筆，所以用 upsert
