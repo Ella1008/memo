@@ -530,7 +530,7 @@ describe("我的家人", () => {
 });
 
 describe("回憶時光與模擬帶路", () => {
-  it("回憶時光的「我的家人」有王奶奶的兩張全家合照，老街故鄉、過年過節也各有兩張，標示 AI 生成", async () => {
+  it("回憶時光的「我的家人」有王奶奶的兩張全家合照，老街故鄉兩張、過年過節四張，標示 AI 生成", async () => {
     const h = await harness();
     const list = (await h.call("elder", "GET", "/materials")).body as { title: string; category: string; source: string; fileId: string }[];
     const fam = list.filter((m) => m.category === "family" && /全家在/.test(m.title));
@@ -538,7 +538,7 @@ describe("回憶時光與模擬帶路", () => {
     expect(fam.every((m) => m.source === "AI生成・懷舊情境示意圖")).toBe(true);
     const titles = (c: string) => list.filter((m) => m.category === c && m.source.startsWith("AI生成")).map((m) => m.title).sort();
     expect(titles("hometown")).toEqual(["中山南路的熱鬧街景", "媽媽帶孩子在老街騎樓前"]);
-    expect(titles("festival")).toEqual(["廟口掛滿紅燈籠", "過年全家圍爐、拿紅包"]);
+    expect(titles("festival")).toEqual(["廟口掛滿紅燈籠", "熱鬧的年貨大街", "過年全家圍爐、拿紅包", "過年逛廟口小吃街"].sort());
     await h.close();
   });
   it("從臺北醫學大學出發，模擬走到北醫附醫", async () => {
