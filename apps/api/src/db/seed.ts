@@ -67,7 +67,7 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     place("mock-noodle", "restaurant"),
     // 神經內科回診的醫院。連結是家屬貼的 Google 地圖分享連結；沒有座標，米莫不自己畫路線，由家人陪同前往
     {
-      id: DEMO_HOSPITAL_ID, elderId, name: "北醫附醫", type: "hospital" as const, address: "臺北市信義區吳興街252號",
+      id: DEMO_HOSPITAL_ID, elderId, name: "北醫附醫", type: "hospital" as const, address: "110臺北市信義區雙和里吳興街252號",
       googlePlaceId: null, lat: null, lng: null, geocodedAt: null, mode: "family" as const, estimatedMinutes: null, directions: [],
       note: "神經內科回診，家人或照護者陪同", mapUrl: "https://share.google/wHgLB74YFgI82oJar",
     },
@@ -114,6 +114,9 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     await photo("demo-photo-health-talk", "work-health-talk.jpg", { title: "社區健康宣導", category: "work", place: "社區", people: "社區的長輩" }),
     await photo("demo-photo-relief", "work-relief-tent.jpg", { title: "在醫療站整理藥品", category: "work", place: "醫療帳篷", people: "" }),
     await photo("demo-photo-clinic", "work-clinic.jpg", { title: "義診", category: "work", place: "", people: "" }),
+    // 家屬提供的王奶奶全家合照（示範用）
+    await photo("demo-photo-family-picnic", "family-picnic.jpg", { title: "全家在大樹下野餐", category: "family", place: "大樹下的草地", people: "王奶奶和家人" }),
+    await photo("demo-photo-family-pavilion", "family-pavilion.jpg", { title: "全家在湖邊涼亭出遊", category: "family", place: "湖邊的涼亭", people: "王奶奶和家人" }),
     await scene("demo-street-now", SCENES.streetNow(), { title: "現在的老街", category: "hometown", era: "2020 年代", place: "台南老街", people: "", story: "" }),
     await scene("demo-street-then", SCENES.streetThen(), { title: "以前的老街", category: "hometown", era: "1960 年代", place: "台南老街", people: "", story: "以前街上有很多小店。", pairedNowId: "demo-street-now" }),
     await scene("demo-school-now", SCENES.schoolNow(), { title: "現在的學校", category: "school", era: "2020 年代", place: "示範國小", people: "", story: "" }),

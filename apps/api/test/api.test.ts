@@ -528,3 +528,28 @@ describe("我的家人", () => {
     await h.close();
   });
 });
+
+describe("回憶時光與模擬帶路", () => {
+  it("回憶時光的「我的家人」有王奶奶的兩張全家合照，標示 AI 生成", async () => {
+    const h = await harness();
+    const list = (await h.call("elder", "GET", "/materials")).body as { title: string; category: string; source: string; fileId: string }[];
+    const fam = list.filter((m) => m.category === "family" && /全家在/.test(m.title));
+    expect(fam.map((m) => m.title).sort()).toEqual(["全家在大樹下野餐", "全家在湖邊涼亭出遊"]);
+    expect(fam.every((m) => m.source === "AI生成・懷舊情境示意圖")).toBe(true);
+    await h.close();
+  });
+  it("從臺北醫學大學出發，模擬走到北醫附醫", async () => {
+    const h = await harness();
+    const TMU = { lat: 25.02628, lng: 121.56163 };
+    const target = { kind: "search", name: "北醫附醫", address: "110臺北市信義區雙和里吳興街252號", lat: 25.02713, lng: 121.56223 };
+    const trip = (await h.call("elder", "POST", "/trips", { target })).body;
+    const r = await h.call("elder", "POST", `/trips/${trip.id}/start`, { position: TMU });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "navigating", destinationName: "北醫附醫", mode: "walk" });
+    expect(r.body.path[0]).toEqual(TMU);
+    expect(r.body.path.at(-1)).toEqual({ lat: target.lat, lng: target.lng });
+    expect(r.body.steps).toHaveLength(3);
+    expect(r.body.steps.every((s: { source: string }) => s.source === "map")).toBe(true);
+    await h.close();
+  });
+});

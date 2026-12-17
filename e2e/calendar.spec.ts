@@ -126,3 +126,17 @@ test("小遊戲：配對全部找到、拼圖可以交換", async ({ context, pa
   await page.locator(".piece").nth(1).click();
   await expect(page.locator(".game-line")).toContainText(/塊已經放對了|拼好了/);
 });
+
+test("示範工具：從臺北醫學大學模擬走到北醫附醫，到了會說到了", async ({ context, page }) => {
+  await quiet(context);
+  await reset(page, "08:00", D, false);
+  await elder(page);
+  await answerAll(page);
+  await page.getByRole("button", { name: "示範工具" }).click();
+  await page.getByRole("button", { name: "走快一點" }).click();
+  await page.getByRole("button", { name: "北醫大走到北醫附醫" }).click();
+  await expect(page).toHaveURL(/\/elder\/nav\//);
+  await expect(page.getByTestId("step-text")).toHaveText("直走，大約走 50 公尺");
+  await expect(page.getByText("模擬走路中")).toBeVisible();
+  await expect(page.getByTestId("arrived")).toContainText("北醫附醫", { timeout: 20_000 });
+});

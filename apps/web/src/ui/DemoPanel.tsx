@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { api, message } from "../lib/api.ts";
 import { now } from "../lib/clock.ts";
 import { simWalk } from "../lib/geo.ts";
+import type { Trip } from "../lib/types.ts";
 import { simulateHear, voice } from "../lib/voice.ts";
 
 /** 王奶奶 2026 年 12 月到 2027 年 3 月的展示行事曆：跳到那天、提醒跳出前 5 秒 */
@@ -15,6 +16,9 @@ const DATES: [string, string, string][] = [
   ["1/13 回診前一晚", "2027-01-13", "18:59"], ["1/14 回診當天", "2027-01-14", "08:29"], ["2/5 除夕", "2027-02-05", "09:54"],
   ["3/16 學生時代相簿", "2027-03-16", "09:54"], ["3/17 唱歌班", "2027-03-17", "14:29"],
 ];
+/** 模擬帶路：從臺北醫學大學（吳興街250號）走到北醫附醫。座標是示範用的大約位置，路線由模擬地圖產生 */
+const TMU = { lat: 25.02628, lng: 121.56163 };
+const TMUH = { name: "北醫附醫", address: "110臺北市信義區雙和里吳興街252號", lat: 25.02713, lng: 121.56223 };
 const JUMPS: [string, string][] = [["早上的活動", "09:54"], ["下午的活動", "14:54"], ["每日報告", "19:59"]];
 const minuteBefore = (hhmm: string) => {
   const [h = 0, m = 0] = hhmm.split(":").map(Number);
@@ -51,6 +55,12 @@ export function DemoPanel() {
       await jump(minuteBefore(p.departTime!), 55);
     } catch (e) { setNote(message(e)); }
   };
+  const tmuWalk = () => run(async () => {
+    const trip = await api<Trip>("/elder/trips", { body: { target: { kind: "search", ...TMUH } } });
+    const started = await api<Trip>(`/elder/trips/${trip.id}/start`, { body: { position: TMU } });
+    localStorage.setItem(`memo.cache.trip.${started.id}`, JSON.stringify(started));
+    void navigate(`/elder/nav/${started.id}`);
+  }, "從臺北醫學大學出發，模擬走到北醫附醫");
   if (!open) return <button className="demo-open" onClick={() => setOpen(true)}><FlaskConical aria-hidden size={18} />示範工具</button>;
   return (
     <aside className="demo" aria-label="示範工具">
@@ -64,7 +74,7 @@ export function DemoPanel() {
       <div>{JUMPS.map(([label, time]) => <button key={label} onClick={() => void jump(time, 55)}>{label}</button>)}<button onClick={() => void leave()}>該出門了</button><button onClick={() => void jump("06:59", 55, addDays(twDate(now()), 1))}>隔天早上 7 點</button><button onClick={() => void run(() => api("/dev/clock", { body: { reset: true } }), "回到現在時間")}>回到現在</button></div>
       <small>提醒只在米莫畫面開著時跳出（頁面內提醒），不是手機背景推播。</small>
       <p>機器人與地圖</p>
-      <div><button onClick={() => void run(() => api("/dev/battery", { body: { level: 20 } }), "電量設為 20%")}>電量剩 20%</button><button aria-pressed={walk.offRoute} onClick={() => simWalk.set({ offRoute: !walk.offRoute })}>走錯路</button><button aria-pressed={walk.paused} onClick={() => simWalk.set({ paused: !walk.paused })}>停下腳步</button><button aria-pressed={walk.speed > 9} onClick={() => simWalk.set({ speed: walk.speed > 9 ? 9 : 60 })}>走快一點</button>
+      <div><button onClick={() => void tmuWalk()}>北醫大走到北醫附醫</button><button onClick={() => void run(() => api("/dev/battery", { body: { level: 20 } }), "電量設為 20%")}>電量剩 20%</button><button aria-pressed={walk.offRoute} onClick={() => simWalk.set({ offRoute: !walk.offRoute })}>走錯路</button><button aria-pressed={walk.paused} onClick={() => simWalk.set({ paused: !walk.paused })}>停下腳步</button><button aria-pressed={walk.speed > 9} onClick={() => simWalk.set({ speed: walk.speed > 9 ? 9 : 60 })}>走快一點</button>
         <button onClick={() => void run(() => api("/dev/maps", { body: { down: true } }), "地圖服務已中斷")}>地圖故障</button><button onClick={() => void run(() => api("/dev/maps", { body: { down: false } }), "地圖服務已恢復")}>地圖恢復</button></div>
       <p role="status" className="demo-note">{note}</p>
     </aside>
