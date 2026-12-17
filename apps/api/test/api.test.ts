@@ -249,7 +249,7 @@ describe("地點、行事曆與出行計畫", () => {
     const o = await h.current();
     await h.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: "companion", transcript: "請女兒陪我", via: "voice" });
     const n = (await notices()).filter((x) => x.title.startsWith("請陪長者出門"));
-    expect(n.map((x) => x.channel).sort()).toEqual(["email", "inapp", "line", "sms"]);
+    expect(n.map((x) => x.channel).sort()).toEqual(["email", "inapp", "line", "sms", "sms"]);
   });
   it("地圖故障時仍有出發時間與家屬寫的走法", async () => {
     (h.ctx.mapsProvider as MockMaps).down = true;
@@ -279,7 +279,7 @@ describe("語音目的地與帶路", () => {
     await h.at(D, "13:00");
     const r = await ask("帶我去看醫生");
     expect(r.status).toBe("choose");
-    expect(r.options.map((o: { name: string }) => o.name).sort()).toEqual(["安心紀念醫院", "康福診所"].sort());
+    expect(r.options.map((o: { name: string }) => o.name).sort()).toEqual(["北醫附醫", "安心紀念醫院", "康福診所"].sort());
   });
   it("清單沒有但像地點時給候選，不直接導航", async () => {
     expect(await ask("帶我去東門示範市場")).toMatchObject({ status: "choose", options: [{ name: "東門示範市場" }] });
@@ -515,5 +515,16 @@ describe("Adapter", () => {
     expect(toE164("0912-345-678")).toBe("+886912345678");
     expect(sniff(Buffer.from("<svg onload=alert(1)>"))).toBeNull();
     expect(sniff(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))?.mime).toBe("image/jpeg");
+  });
+});
+
+describe("我的家人", () => {
+  it("照顧者林小姐在長者的聯絡人裡，可以打電話、傳簡訊；不是主要照護者", async () => {
+    const h = await harness();
+    const contacts = (await h.call("elder", "GET", "/contacts")).body as { name: string; relation: string; phone: string; isCaregiver: boolean }[];
+    expect(contacts.map((c) => c.name)).toEqual(expect.arrayContaining(["王小美", "王大明", "林小姐"]));
+    expect(contacts[0]!.name).toBe("王小美");
+    expect(contacts.find((c) => c.name === "林小姐")).toMatchObject({ relation: "照顧者", phone: "0900-000-003", isCaregiver: false });
+    await h.close();
   });
 });

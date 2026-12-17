@@ -144,6 +144,8 @@ export interface DemoActivity {
 }
 
 export const DEMO_YEAR = 2027;
+/** 北醫附醫：兩次神經內科回診的地點 */
+export const DEMO_HOSPITAL_ID = "demo-tmuh";
 const parse = (raw: string, year: number): DemoActivity[] => raw.trim().split("\n").flatMap((line) => {
   const [head, pm, evening = "", holiday = ""] = line.split("|").map((s) => s.trim());
   const [md, weekday, ...am] = head!.split(" ");
@@ -243,7 +245,7 @@ export function demoActivityDetails(a: DemoActivity) {
   return {
     category,
     type: visit ? ("visit" as const) : singing ? ("community" as const) : /外出用餐|年夜飯/.test(a.title) ? ("meal" as const) : ("other" as const),
-    placeId: singing ? "demo-mock-community" : dec?.placeId ?? null,
+    placeId: singing ? "demo-mock-community" : visit ? DEMO_HOSPITAL_ID : dec?.placeId ?? null,
     bring, remindMinutes, speech, note: notes.join(""),
     visit: visit
       ? { hospital: "臺北醫學大學附設醫院（北醫附醫）", department: "神經內科", room: "", doctor: "", bring: ["健保卡", "目前用藥清單", "日常照護紀錄本", "手機"] }

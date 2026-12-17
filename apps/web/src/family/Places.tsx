@@ -10,14 +10,14 @@ import { ConfirmButton, Dialog, Empty, EmptyItem, Field, ListInput, Section, Sim
 
 type Place = PlaceInput & { id: string };
 const usePlaceList = () => useQuery({ queryKey: ["places", "family"], queryFn: () => api<Place[]>("/family/places") });
-const cleanPlace = (p: Place): PlaceInput => ({ name: p.name, type: p.type, address: p.address, googlePlaceId: p.googlePlaceId, lat: p.lat, lng: p.lng, mode: p.mode, estimatedMinutes: p.estimatedMinutes, directions: p.directions, note: p.note });
+const cleanPlace = (p: Place): PlaceInput => ({ name: p.name, type: p.type, address: p.address, googlePlaceId: p.googlePlaceId, lat: p.lat, lng: p.lng, mode: p.mode, estimatedMinutes: p.estimatedMinutes, directions: p.directions, note: p.note, mapUrl: p.mapUrl });
 type EditPlace = { id: string | null; value: PlaceInput };
 
 export function PlacesPage() {
   const { data } = usePlaceList();
   const { data: config } = useConfig();
   const [edit, setEdit] = useState<EditPlace | null>(null);
-  const blank: PlaceInput = { name: "", type: "hospital", address: "", googlePlaceId: null, lat: null, lng: null, mode: "walk", estimatedMinutes: null, directions: [], note: "" };
+  const blank: PlaceInput = { name: "", type: "hospital", address: "", googlePlaceId: null, lat: null, lng: null, mode: "walk", estimatedMinutes: null, directions: [], note: "", mapUrl: "" };
   const hasHome = data?.some((p) => p.type === "home");
   return (
     <>
@@ -91,6 +91,7 @@ function PlaceForm({ edit, onClose }: { edit: EditPlace; onClose: () => void }) 
           <Field label="怎麼去"><select value={v.mode} onChange={(e) => set({ mode: e.target.value as PlaceInput["mode"] })}>{TRAVEL_MODES.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}</select></Field>
           <Field label="大概要幾分鐘" hint="依您的經驗填。米莫會和地圖比較，用比較久的那個"><input type="number" min={1} max={600} value={v.estimatedMinutes ?? ""} onChange={(e) => set({ estimatedMinutes: e.target.value ? Number(e.target.value) : null })} /></Field>
           <Field label="走法說明" hint="從家裡出發，一行寫一步。用長者熟悉的地標，米莫會一步一步念"><textarea rows={5} placeholder={"出門往右走，走到土地公廟\n看到紅綠燈，等綠燈再過馬路"} value={lines} onChange={(e) => { setLines(e.target.value); set({ directions: e.target.value.split("\n").map((l) => l.trim()).filter(Boolean).map((text, i) => ({ text, lat: v.directions[i]?.lat ?? null, lng: v.directions[i]?.lng ?? null })) }); }} /></Field>
+          <Field label="Google 地圖連結" hint="可以貼 Google 地圖的分享連結。長者的行事曆和「帶我出門」會有按鈕直接打開"><input type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" value={v.mapUrl} onChange={(e) => set({ mapUrl: e.target.value.trim() })} /></Field>
           <Field label="備註"><input value={v.note} onChange={(e) => set({ note: e.target.value })} /></Field>
         </div>
         <div className="place-map">

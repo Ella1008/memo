@@ -1,5 +1,5 @@
 import { MODE_LABEL, normalize, parseYesNo, spokenMinutes, spokenTime } from "@memo/shared";
-import { Bus, Car, Clock, Footprints, Mic, Navigation, Volume2 } from "lucide-react";
+import { Bus, Car, Clock, Footprints, MapPin, Mic, Navigation, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, isOffline, message } from "../lib/api.ts";
@@ -132,6 +132,7 @@ function PlanCard({ plan: p, onGo }: { plan: Plan; onGo: () => void }) {
       <div className="plan-buttons">
         <button className="btn btn-yes btn-lg" onClick={onGo}><Navigation aria-hidden />開始帶路</button>
         <button className="btn btn-plain btn-lg" onClick={() => void say(planSpeech(p))}><Volume2 aria-hidden />念給我聽</button>
+        <a className="btn btn-plain btn-lg" href={p.mapUrl} target="_blank" rel="noreferrer"><MapPin aria-hidden />Google 地圖</a>
       </div>
     </article>
   );

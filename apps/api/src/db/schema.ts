@@ -125,6 +125,8 @@ export const places = pgTable("places", {
   estimatedMinutes: integer("estimated_minutes"),
   directions: jsonb("directions").$type<{ text: string; lat: number | null; lng: number | null }[]>().notNull(),
   note: text("note").notNull(),
+  /** 家屬貼的 Google 地圖連結（可以是分享短網址）；空字串時用地址或座標組出連結 */
+  mapUrl: text("map_url").notNull().default(""),
 }, (t) => [index("places_elder").on(t.elderId)]);
 
 export const calendarEvents = pgTable("calendar_events", {

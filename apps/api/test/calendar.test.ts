@@ -13,7 +13,7 @@ beforeEach(async () => {
   await h.at("2027-01-01", "06:30");
 });
 
-type Activity = { id: string; title: string; date: string; time: string; category: string; place: string | null; bring: string[]; note: string; visit: { hospital: string; department: string; bring: string[] } | null; record: { status: string; completedAt: string | null; participation: string | null; mood: string | null; checked: string[]; note: string; updatedBy: string } | null };
+type Activity = { id: string; title: string; date: string; time: string; category: string; place: string | null; mapUrl: string | null; bring: string[]; note: string; visit: { hospital: string; department: string; bring: string[] } | null; record: { status: string; completedAt: string | null; participation: string | null; mood: string | null; checked: string[]; note: string; updatedBy: string } | null };
 const month = async (m: string, who: "elder" | "family" = "elder") => (await h.call(who, "GET", who === "elder" ? `/calendar?month=${m}` : `/activities?month=${m}`)).body as Activity[];
 const SPEECH_VISIT = "王奶奶，今天早上要去北醫附醫神經內科看醫生喔！記得帶健保卡、用藥清單和日常照護紀錄本。";
 const SPEECH_SING = "王奶奶，今天下午有唱歌班喔！記得帶水壺和歌本。";
@@ -137,15 +137,36 @@ describe("行事曆 API", () => {
     await h.at("2026-12-17", "06:30");
     expect(((await h.call("elder", "GET", "/reminders/today")).body as { title: string }[]).map((r) => r.title)).toEqual(["幫盆栽澆水", "製作簡單聖誕吊飾"]);
   });
-  it("兩次神經內科回診：北醫附醫、要帶的東西齊全、沒有編造地址", async () => {
+  it("兩次神經內科回診：北醫附醫、要帶的東西齊全、地點連到家屬貼的 Google 地圖", async () => {
     const visits = (await month("2027-01")).concat(await month("2027-03")).filter((a) => a.category === "medical" && a.visit);
     expect(visits.map((v) => `${v.date} ${v.time}`)).toEqual(["2027-01-14 10:00", "2027-03-11 10:00"]);
     for (const v of visits) {
       expect(v.visit).toMatchObject({ hospital: "臺北醫學大學附設醫院（北醫附醫）", department: "神經內科" });
       expect(v.bring).toEqual(["健保卡", "目前用藥清單", "日常照護紀錄本", "手機"]);
-      expect(v.place).toBeNull();
+      expect(v.place).toBe("北醫附醫");
+      expect(v.mapUrl).toBe("https://share.google/wHgLB74YFgI82oJar");
       expect(v.note).toContain("陪同");
     }
+  });
+  it("有地點的活動都有 Google 地圖連結；沒有地點的不亂給", async () => {
+    const dec = await month("2026-12");
+    const sing = dec.find((a) => a.date === "2026-12-16" && a.time === "15:00")!;
+    expect(sing.mapUrl).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=23\.0003%2C120\.2142/);
+    expect(dec.find((a) => a.date === "2026-12-16" && a.time === "10:00")!.mapUrl).toBeNull();
+    // 帶我出門：1/14 回診那天的行程有北醫附醫的連結
+    await h.at("2027-01-14", "06:30");
+    await h.relogin();
+    const plans = (await h.call("elder", "GET", "/travel/today")).body as { destinationName: string; mapUrl: string; summary: string }[];
+    expect(plans.find((p) => p.destinationName === "北醫附醫")).toMatchObject({ mapUrl: "https://share.google/wHgLB74YFgI82oJar" });
+    expect(((await h.call("elder", "GET", "/places")).body as { name: string; mapUrl: string }[]).find((p) => p.name === "北醫附醫")!.mapUrl).toBe("https://share.google/wHgLB74YFgI82oJar");
+  });
+  it("家屬可以貼 Google 地圖連結；不是 https 的網址不收", async () => {
+    const base = { name: "女兒家", type: "friend", address: "臺北市大安區示範路 1 號", googlePlaceId: null, lat: null, lng: null, mode: "family", estimatedMinutes: 20, directions: [], note: "" };
+    const ok = await h.call("family", "POST", "/places", { ...base, mapUrl: "https://maps.app.goo.gl/abc123" });
+    expect(ok.status).toBe(200);
+    expect((await h.call("family", "POST", "/places", { ...base, mapUrl: "javascript:alert(1)" })).status).toBe(400);
+    const listed = ((await h.call("elder", "GET", "/places")).body as { name: string; mapUrl: string }[]).find((p) => p.name === "女兒家")!;
+    expect(listed.mapUrl).toBe("https://maps.app.goo.gl/abc123");
   });
   it("唱歌班有地點、要帶水壺和歌本；戶外活動提醒有人陪同", async () => {
     const jan = await month("2027-01");

@@ -110,6 +110,12 @@ export function onFix(state: NavState, route: NavRoute, fix: Fix): { state: NavS
   return { state: state.offRouteFixes ? { ...state, offRouteFixes: 0 } : state, signal: null };
 }
 
+/** 地點的 Google 地圖連結：家屬貼的優先，沒有就用座標或「名稱 地址」查 */
+export function placeMapUrl(p: { mapUrl: string; name: string; address: string; lat: number | null; lng: number | null; mode: "walk" | "transit" | "family" }): string {
+  if (p.mapUrl) return p.mapUrl;
+  return googleMapsAppUrl(p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng } : null, [p.name, p.address].filter(Boolean).join(" "), p.mode);
+}
+
 export function googleMapsAppUrl(dest: LatLng | null, address: string, mode: "walk" | "transit" | "family"): string {
   const params = new URLSearchParams({
     api: "1",

@@ -1,6 +1,6 @@
 import { ACTIVITY_STATUS_LABEL, activityLink, activityPath, addDays, dayMark, longDate, MOOD_FACE, MOOD_LABEL, MOODS, PARTICIPATION, PARTICIPATION_LABEL, spokenTime, twDate, twTime, twWeekday, WEEKDAYS } from "@memo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Camera, Check, PartyPopper, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, Music, Undo2, Volume2 } from "lucide-react";
+import { Ban, Camera, Check, MapPin, PartyPopper, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, Music, Undo2, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, message } from "../lib/api.ts";
@@ -135,6 +135,7 @@ function ActivityCard({ e, today, next }: { e: CalEvent; today: string; next: bo
         </div>
       )}
       {link && LinkIcon && <button className="btn btn-yes act-link" onClick={() => void navigate(activityPath(link))}><LinkIcon aria-hidden />{link.label}</button>}
+      {e.mapUrl && <a className="btn btn-yes act-link" href={e.mapUrl} target="_blank" rel="noreferrer"><MapPin aria-hidden />在 Google 地圖看{e.place}</a>}
       <div className="act-buttons">
         {!future && <button className="btn btn-plain" aria-pressed={status === "done"} disabled={busy} onClick={() => void setStatus("done", "好，記下來了，您做得很好。")}><Check aria-hidden />{status === "done" ? "已完成" : "完成了"}</button>}
         {isToday && status !== "done" && <button className="btn btn-plain" aria-pressed={status === "postponed"} disabled={busy} onClick={() => void setStatus("postponed", "好，十分鐘後我再提醒您。")}><Clock3 aria-hidden />稍後提醒</button>}

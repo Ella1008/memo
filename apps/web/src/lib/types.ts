@@ -2,13 +2,13 @@ import type { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, LatLng, MOODS, NavStep, Oc
 
 export interface Me { name: string; nickname: string; languages: string[]; battery: number | null; dock: "undocked" | "returning" | "charging" | "failed" }
 export interface Trip { id: string; destinationName: string; destination: LatLng | null; address: string; mode: TravelMode; status: "awaiting_confirm" | "navigating" | "arrived" | "stopped"; steps: NavStep[]; path: LatLng[]; warnings: string[]; minutes: number | null; currentStep: number; replans: number }
-export interface Plan { id: string; eventId: string; title: string; time: string | null; note: string; destinationName: string; destination: LatLng | null; address: string; mode: TravelMode; minutes: number; departTime: string | null; summary: string; source: string; steps: NavStep[]; path: LatLng[]; past: boolean }
+export interface Plan { id: string; eventId: string; title: string; time: string | null; note: string; destinationName: string; destination: LatLng | null; address: string; mapUrl: string; mode: TravelMode; minutes: number; departTime: string | null; summary: string; source: string; steps: NavStep[]; path: LatLng[]; past: boolean }
 export type TripTarget = { kind: "place"; placeId: string } | { kind: "event"; eventId: string } | { kind: "search"; name: string; address: string; lat: number; lng: number };
 export type AskResult =
   | { status: "confirm"; trip: Trip; say: string }
   | { status: "choose"; options: { target: TripTarget; name: string; detail: string }[]; say: string }
   | { status: "not_found" | "not_navigation"; say: string };
-export interface PlaceButton { id: string; name: string; type: PlaceType; mode: TravelMode; address: string }
+export interface PlaceButton { id: string; name: string; type: PlaceType; mode: TravelMode; address: string; mapUrl: string }
 export interface Contact { id: string; name: string; relation: string; phone: string; isCaregiver: boolean }
 export interface Material { id: string; fileId: string; media: "photo" | "video" | "audio"; title: string; category: string; era: string; place: string; people: string; source: string; story: string; pairedNowId: string | null }
 export interface Song { id: string; title: string; artist: string; language: string; decade: number; category: string; favorite: boolean; fileId: string | null; playCount: number }
@@ -20,6 +20,8 @@ export interface ActivityRecord {
 /** 行事曆的一項活動，連同長者或照護者填的紀錄 */
 export interface CalEvent {
   id: string; title: string; type: string; date: string; time: string | null; note: string; place: string | null; visit: Visit | null;
+  /** 地點的 Google 地圖連結（家屬貼的優先）；沒有地點時是 null */
+  mapUrl: string | null;
   category: (typeof ACTIVITY_CATEGORIES)[number]; bring: string[]; remindMinutes: number; speech: string; record: ActivityRecord | null;
 }
 export interface CareRecord { id: string; date: string; memory: string; mood: string; sleep: string; medication: string; selfCare: string; note: string; author: string; createdAt: string }

@@ -69,6 +69,8 @@ export const PlaceInput = z.object({
   estimatedMinutes: z.number().int().min(1).max(600).nullable(),
   directions: z.array(DirectionStep).max(30),
   note: text(300),
+  /** 只收 https 連結，避免把 javascript: 之類的網址放進按鈕 */
+  mapUrl: text(500).refine((u) => u === "" || /^https:\/\/\S+$/.test(u), "請貼 https:// 開頭的 Google 地圖連結").default(""),
 });
 export type PlaceInput = z.infer<typeof PlaceInput>;
 

@@ -1,6 +1,6 @@
 import {
   ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
-  spokenTime, TripCreate, TripFinish, TripPosition, TripStart, twDate, twDateTime,
+  placeMapUrl, spokenTime, TripCreate, TripFinish, TripPosition, TripStart, twDate, twDateTime,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -88,7 +88,7 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
     });
     app.get("/travel/today", async ({ elder }) => todayPlans(ctx, elder));
     app.get("/places", async ({ elder }) =>
-      db.select({ id: places.id, name: places.name, type: places.type, mode: places.mode, address: places.address }).from(places).where(eq(places.elderId, elder.id)),
+      (await db.select().from(places).where(eq(places.elderId, elder.id))).map((p) => ({ id: p.id, name: p.name, type: p.type, mode: p.mode, address: p.address, mapUrl: placeMapUrl(p) })),
     );
     app.post("/travel/ask", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) =>
       askDestination(ctx, req.elder, DestinationAsk.parse(req.body).text),

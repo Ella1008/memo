@@ -24,17 +24,17 @@ export function ElderShell() {
   });
   // 先把家人的電話存在這台裝置上，之後就算沒有網路，求助畫面還是打得出電話
   useContacts();
-  const [asleep, setAsleep] = useState(() => navigator.userActivation?.hasBeenActive === false);
-  const wake = useCallback(() => setAsleep(false), []);
-  // 每次打開米莫，先念今天一整天的行程
-  useOpeningBrief(!asleep);
+  // 叫醒之後（聲音可以出來了）才念今天一整天的行程
+  const [awake, setAwake] = useState(() => navigator.userActivation?.hasBeenActive !== false);
+  const wake = useCallback(() => setAwake(true), []);
+  useOpeningBrief(awake);
   const b = banner.use();
   return (
     <div className="stage">
       <Header home={pathname === "/elder"} />
       <main className="stage-main"><Outlet /></main>
       {b.text && <div className="banner" role="status"><MemoFace className="banner-face" /><p>{b.text}</p></div>}
-      {asleep && <WakeUp onWake={wake} />}
+      <WakeUp onWake={wake} />
       <OccurrenceOverlay />
     </div>
   );
@@ -69,11 +69,15 @@ function Header({ home }: { home: boolean }) {
 
 /** 瀏覽器要求使用者碰過畫面才能出聲；重新開機後先請長者點一下 */
 function WakeUp({ onWake }: { onWake: () => void }) {
+  const [asleep, setAsleep] = useState(() => navigator.userActivation?.hasBeenActive === false);
   useEffect(() => {
-    window.addEventListener("pointerdown", onWake, { once: true });
-    return () => window.removeEventListener("pointerdown", onWake);
-  }, [onWake]);
-  return <button className="wake" onClick={onWake}><MemoFace mood="idle" /><span>點一下，叫醒米莫</span></button>;
+    if (!asleep) return;
+    const wake = () => { setAsleep(false); onWake(); };
+    window.addEventListener("pointerdown", wake, { once: true });
+    return () => window.removeEventListener("pointerdown", wake);
+  }, [asleep, onWake]);
+  if (!asleep) return null;
+  return <button className="wake" onClick={() => { setAsleep(false); onWake(); }}><MemoFace mood="idle" /><span>點一下，叫醒米莫</span></button>;
 }
 
 /** 內頁共用版型 */

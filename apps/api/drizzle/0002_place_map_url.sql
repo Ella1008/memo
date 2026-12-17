@@ -1,0 +1,1 @@
+ALTER TABLE "places" ADD COLUMN "map_url" text DEFAULT '' NOT NULL;

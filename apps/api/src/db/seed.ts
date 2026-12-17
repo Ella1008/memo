@@ -7,7 +7,7 @@ import { MockRobot } from "../adapters/robot.ts";
 import type { Ctx } from "../services/context.ts";
 import { saveFile, sniff } from "../services/files.ts";
 import { hashSecret } from "../services/security.ts";
-import { DEMO_ACTIVITIES, demoActivityDetails } from "./demo-calendar.ts";
+import { DEMO_ACTIVITIES, DEMO_HOSPITAL_ID, demoActivityDetails } from "./demo-calendar.ts";
 import { SCENES } from "./scenes.ts";
 import * as s from "./schema.ts";
 
@@ -45,6 +45,8 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
   await db.insert(s.familyMembers).values([
     { elderId, name: "王小美", relation: "女兒", phone: "0900-000-001", email: "daughter@example.com", lineUserId: "demo-line-daughter", isCaregiver: true, channels: ["inapp", "sms", "line"] },
     { elderId, name: "王大明", relation: "兒子", phone: "0900-000-002", email: "son@example.com", lineUserId: "", isCaregiver: false, channels: ["inapp", "email"] },
+    // 照顧者：長者可以直接打電話、傳簡訊。不是「主要照護者」，所以不會收到每一則未回應通知（求助時一樣會通知）
+    { elderId, name: "林小姐", relation: "照顧者", phone: "0900-000-003", email: "", lineUserId: "", isCaregiver: false, channels: ["inapp", "sms"] },
   ]);
 
   const at = (id: string) => MOCK_PLACES.find((p) => p.placeId === id)!;
@@ -63,6 +65,12 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     place("mock-community", "community"),
     place("mock-friend", "friend"),
     place("mock-noodle", "restaurant"),
+    // 神經內科回診的醫院。連結是家屬貼的 Google 地圖分享連結；沒有座標，米莫不自己畫路線，由家人陪同前往
+    {
+      id: DEMO_HOSPITAL_ID, elderId, name: "北醫附醫", type: "hospital" as const, address: "臺北市信義區吳興街252號",
+      googlePlaceId: null, lat: null, lng: null, geocodedAt: null, mode: "family" as const, estimatedMinutes: null, directions: [],
+      note: "神經內科回診，家人或照護者陪同", mapUrl: "https://share.google/wHgLB74YFgI82oJar",
+    },
   ]);
 
   // 2026 年 12 月與 2027 年 1–3 月的活動（見 demo-calendar.ts），全部是虛構的展示資料。

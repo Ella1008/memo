@@ -31,7 +31,11 @@ export const mapsDown = (p: Page, down: boolean) => post(p, "/dev/maps", { down 
 
 /** 靜音：不等語音念完，其他流程完全一樣 */
 export async function quiet(c: BrowserContext) {
-  await c.addInitScript(() => localStorage.setItem("memo.speech", "silent"));
+  await c.addInitScript(() => {
+    localStorage.setItem("memo.speech", "silent");
+    // 靜音時不需要「點一下，叫醒米莫」。瀏覽器換頁後是否算點過畫面不固定，會讓「叫醒」偶爾擋住測試要點的按鈕
+    Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: true, isActive: true }, configurable: true });
+  });
 }
 export async function elder(p: Page, path = "") {
   await post(p, "/auth/pin", { deviceCode: "demo", pin: "1234" });

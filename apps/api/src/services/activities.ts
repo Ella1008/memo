@@ -1,4 +1,4 @@
-import { addDays, type ActivityAction, type ActivityRecordInput } from "@memo/shared";
+import { addDays, placeMapUrl, type ActivityAction, type ActivityRecordInput } from "@memo/shared";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
 import type { z } from "zod";
 import { activityLogs, calendarEvents, places, visitInfos } from "../db/schema.ts";
@@ -15,15 +15,16 @@ export const monthRange = (month: string) => [`${month}-01`, `${addDays(`${month
 export async function monthActivities(ctx: Ctx, elderId: string, month: string) {
   const [from, to] = monthRange(month);
   const rows = await ctx.db
-    .select({ e: calendarEvents, v: visitInfos, place: places.name, log: activityLogs })
+    .select({ e: calendarEvents, v: visitInfos, p: places, log: activityLogs })
     .from(calendarEvents)
     .leftJoin(visitInfos, eq(visitInfos.eventId, calendarEvents.id))
     .leftJoin(places, eq(places.id, calendarEvents.placeId))
     .leftJoin(activityLogs, eq(activityLogs.eventId, calendarEvents.id))
     .where(and(eq(calendarEvents.elderId, elderId), gte(calendarEvents.date, from), lt(calendarEvents.date, to)))
     .orderBy(asc(calendarEvents.date), asc(calendarEvents.time));
-  return rows.map(({ e, v, place, log }) => ({
-    id: e.id, title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, place, visit: v,
+  return rows.map(({ e, v, p, log }) => ({
+    id: e.id, title: e.title, type: e.type, date: e.date, time: e.time, note: e.note, place: p?.name ?? null, visit: v,
+    mapUrl: p ? placeMapUrl(p) : null,
     category: e.category, bring: v?.bring.length ? v.bring : e.bring, remindMinutes: e.remindMinutes, speech: e.speech,
     record: log
       ? { status: log.status, completedAt: log.completedAt, participation: log.participation, mood: log.mood, checked: log.checked, note: log.note, updatedBy: log.updatedBy, updatedAt: log.updatedAt }

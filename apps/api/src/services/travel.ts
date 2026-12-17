@@ -1,5 +1,5 @@
 import {
-  distanceMeters, estimateMinutes, MINUTE, MODE_LABEL, suggestDeparture, twDate, twDateTime, twTime,
+  distanceMeters, estimateMinutes, googleMapsAppUrl, MINUTE, MODE_LABEL, placeMapUrl, suggestDeparture, twDate, twDateTime, twTime,
   type LatLng, type NavStep, type TravelMode,
 } from "@memo/shared";
 import { and, asc, eq, gte, isNotNull, or } from "drizzle-orm";
@@ -132,16 +132,18 @@ export async function invalidatePlans(ctx: Ctx, elderId: string): Promise<void> 
 export async function todayPlans(ctx: Ctx, elder: Elder) {
   await ensurePlans(ctx, elder, true);
   const rows = await ctx.db
-    .select({ plan: routePlans, event: calendarEvents })
+    .select({ plan: routePlans, event: calendarEvents, place: places })
     .from(routePlans)
     .innerJoin(calendarEvents, eq(routePlans.eventId, calendarEvents.id))
+    .leftJoin(places, eq(places.id, calendarEvents.placeId))
     .where(and(eq(routePlans.elderId, elder.id), eq(routePlans.date, twDate(ctx.clock.now()))))
     .orderBy(asc(routePlans.eventAt));
-  return rows.map(({ plan, event }) => ({
+  return rows.map(({ plan, event, place }) => ({
     id: plan.id, eventId: event.id, title: event.title, time: event.time, note: event.note,
     destinationName: plan.destinationName, address: plan.address, mode: plan.mode, minutes: plan.minutes,
     departTime: plan.departAt && twTime(plan.departAt), summary: plan.summary, source: plan.source,
     // 路線與目的地一併給前端，斷網時才能用快取帶路
+    mapUrl: place ? placeMapUrl(place) : googleMapsAppUrl(plan.destination, [plan.destinationName, plan.address].filter(Boolean).join(" "), plan.mode),
     steps: plan.steps, path: plan.path, destination: plan.destination, past: plan.eventAt !== null && plan.eventAt < ctx.clock.now(),
   }));
 }

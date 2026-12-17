@@ -15,6 +15,13 @@
       "when": 1797425036376,
       "tag": "0001_calendar_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797439279128,
+      "tag": "0002_place_map_url",
+      "breakpoints": true
     }
   ]
 }
