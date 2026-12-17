@@ -117,6 +117,10 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     // 家屬提供的王奶奶全家合照（示範用）
     await photo("demo-photo-family-picnic", "family-picnic.jpg", { title: "全家在大樹下野餐", category: "family", place: "大樹下的草地", people: "王奶奶和家人" }),
     await photo("demo-photo-family-pavilion", "family-pavilion.jpg", { title: "全家在湖邊涼亭出遊", category: "family", place: "湖邊的涼亭", people: "王奶奶和家人" }),
+    await photo("demo-photo-hometown-arcade", "hometown-arcade.jpg", { title: "媽媽帶孩子在老街騎樓前", category: "hometown", place: "老街騎樓，遠方是城門", people: "媽媽和兩個孩子" }),
+    await photo("demo-photo-hometown-street", "hometown-street.jpg", { title: "中山南路的熱鬧街景", category: "hometown", place: "中山南路", people: "" }),
+    await photo("demo-photo-festival-temple", "festival-temple.jpg", { title: "廟口掛滿紅燈籠", category: "festival", place: "廟口", people: "來拜拜的人" }),
+    await photo("demo-photo-festival-new-year", "festival-new-year.jpg", { title: "過年全家圍爐、拿紅包", category: "festival", place: "家裡", people: "全家人" }),
     await scene("demo-street-now", SCENES.streetNow(), { title: "現在的老街", category: "hometown", era: "2020 年代", place: "台南老街", people: "", story: "" }),
     await scene("demo-street-then", SCENES.streetThen(), { title: "以前的老街", category: "hometown", era: "1960 年代", place: "台南老街", people: "", story: "以前街上有很多小店。", pairedNowId: "demo-street-now" }),
     await scene("demo-school-now", SCENES.schoolNow(), { title: "現在的學校", category: "school", era: "2020 年代", place: "示範國小", people: "", story: "" }),
