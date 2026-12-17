@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { elders, sessions, users } from "../db/schema.ts";
@@ -14,10 +15,36 @@ const LOCK_MS = 5 * 60_000;
 // 帳號不存在時也跑一次雜湊，回應時間不會洩漏帳號是否存在
 const DUMMY = "00000000000000000000000000000000:" + "0".repeat(64);
 
+type Session = typeof sessions.$inferSelect;
+
+/**
+ * 帶簽章的登入憑證：內容是「誰、到什麼時候」，加上 SESSION_SECRET 算出的簽章。
+ * 任何拿到同一把金鑰的伺服器都認得，不必共用資料庫（Vercel 展示模式的多個分身）。
+ */
+const mac = (secret: string, body: string) => createHmac("sha256", secret).update(body).digest("base64url");
+function signToken(secret: string, s: Omit<Session, "tokenHash">) {
+  const body = Buffer.from(JSON.stringify({ k: s.kind, e: s.elderId, u: s.userId, x: s.expiresAt.getTime(), n: newToken().slice(0, 16) })).toString("base64url");
+  return `${body}.${mac(secret, body)}`;
+}
+function readSigned(secret: string, token: string, kind: "elder" | "family"): Session | null {
+  const [body, sig, extra] = token.split(".");
+  if (!body || !sig || extra !== undefined) return null;
+  const want = Buffer.from(mac(secret, body)), got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { k?: unknown; e?: unknown; u?: unknown; x?: unknown };
+    if (p.k !== kind || typeof p.e !== "string" || typeof p.x !== "number" || p.x <= Date.now()) return null;
+    return { tokenHash: sha256(token), kind, elderId: p.e, userId: typeof p.u === "string" ? p.u : null, expiresAt: new Date(p.x) };
+  } catch {
+    return null;
+  }
+}
+
 async function open(ctx: Ctx, reply: FastifyReply, kind: "elder" | "family", elderId: string, userId: string | null) {
-  const token = newToken();
   // 登入期限用真實時間，不受示範時鐘影響
   const expiresAt = new Date(Date.now() + TTL[kind]);
+  const secret = ctx.env.SESSION_SECRET;
+  const token = secret ? signToken(secret, { kind, elderId, userId, expiresAt }) : newToken();
   await ctx.db.insert(sessions).values({ tokenHash: sha256(token), kind, elderId, userId, expiresAt });
   reply.setCookie(COOKIE[kind], token, { httpOnly: true, sameSite: "lax", secure: ctx.env.COOKIE_SECURE, path: "/", expires: expiresAt });
 }
@@ -32,7 +59,10 @@ export async function sessionOf(ctx: Ctx, req: FastifyRequest, kind: "elder" | "
   const token = req.cookies[COOKIE[kind]];
   if (!token) return null;
   const [s] = await ctx.db.select().from(sessions).where(and(eq(sessions.tokenHash, sha256(token)), eq(sessions.kind, kind), gt(sessions.expiresAt, new Date())));
-  return s ?? null;
+  if (s) return s;
+  // 在別的分身登入的：資料庫裡沒有，但簽章對得上就認
+  const secret = ctx.env.SESSION_SECRET;
+  return secret ? readSigned(secret, token, kind) : null;
 }
 
 export async function loginFamily(ctx: Ctx, reply: FastifyReply, email: string, password: string) {

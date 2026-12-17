@@ -92,7 +92,7 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
   await db.insert(s.playlists).values({ elderId, name: "下午慢慢聽", songIds: [songs[0]!.id, songs[4]!.id, songs[5]!.id] });
 
   const scene = async (id: string, svg: string, m: Omit<typeof s.materials.$inferInsert, "id" | "elderId" | "fileId" | "media" | "source" | "createdAt">) => {
-    const file = await saveFile(ctx, elderId, Buffer.from(svg), "image/svg+xml");
+    const file = await saveFile(ctx, elderId, Buffer.from(svg), "image/svg+xml", `file-${id}`);
     return { id, elderId, fileId: file.id, media: "photo" as const, source: "系統內建示意插圖", createdAt: now, ...m };
   };
   // AI 生成的懷舊情境示意圖，不是長者真實的人生經歷。說明只寫畫面上看得到的，年代與故事留空
@@ -100,7 +100,7 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     const bytes = readFileSync(join(ctx.env.DEMO_PHOTOS_DIR, name));
     const kind = sniff(bytes);
     if (kind?.media !== "photo") throw new Error(`${name} 不是照片`);
-    const file = await saveFile(ctx, elderId, bytes, kind.mime);
+    const file = await saveFile(ctx, elderId, bytes, kind.mime, `file-${id}`);
     // 比插圖晚一點建立，長者端會先看到照片
     return { id, elderId, fileId: file.id, media: "photo" as const, source: "AI生成・懷舊情境示意圖", era: "", story: "", createdAt: new Date(now.getTime() + 1000), ...m };
   };

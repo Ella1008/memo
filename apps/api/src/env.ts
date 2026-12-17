@@ -23,6 +23,8 @@ const Env = z
     DEMO_PHOTOS_DIR: z.string().default(`${root}apps/api/demo-photos`),
     COOKIE_SECURE: flag(production),
     TRUST_PROXY: flag(false),
+    /** 設了之後，登入憑證本身帶簽章，不必查資料庫也認得。Vercel 展示模式有多個分身、各有一份記憶體資料庫時使用 */
+    SESSION_SECRET: opt,
     /** 推送連線最長秒數，0 代表不限。平台會強制切斷長連線時，提早自己換線 */
     STREAM_MAX_SECONDS: z.coerce.number().min(0).default(0),
 

@@ -27,10 +27,11 @@ export async function seedForTest(ctx: Ctx, date: string | null) {
 }
 
 /** testEvents 為 false 時只有展示資料（2026 年 12 月、2027 年 1–3 月的活動），不加測試用的當天行程與每天的三餐、吃藥提醒 */
-export async function harness(date = "2026-03-02", time = "06:30", testEvents = true) {
+export async function harness(date = "2026-03-02", time = "06:30", testEvents = true, extraEnv: Record<string, string> = {}) {
   const env = loadEnv({
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? "memory", DATA_DIR: mkdtempSync(join(tmpdir(), "memo-test-")), WEB_DIST: "/nonexistent",
     SEED_DEMO: "false", DEMO_TOOLS: "true", AI_PROVIDER: "mock", MAPS_PROVIDER: "mock", SMS_PROVIDER: "mock", LINE_PROVIDER: "mock", EMAIL_PROVIDER: "mock", STORAGE_PROVIDER: "local",
+    ...extraEnv,
   });
   const { app, ctx, scheduler } = await buildApp(env);
   ctx.clock.jumpTo(twDateTime(date, time));

@@ -16,6 +16,8 @@ async function start() {
     FILE_ENCRYPTION_KEY: randomBytes(32).toString("base64"), // 照片和資料庫一起消失，金鑰不用保留
   };
   const env = loadEnv(process.env.DATABASE_URL ? common : { ...common, ...demo });
+  // 展示模式下每個分身各有一份資料庫，沒有共用的簽章金鑰時，登入會在換到另一個分身時失效
+  if (!process.env.DATABASE_URL && !env.SESSION_SECRET) console.warn("沒有設定 SESSION_SECRET：登入只在同一個函式分身內有效");
   if (process.env.DATABASE_URL && env.STORAGE_PROVIDER !== "s3") throw new Error("Vercel 不保留本機檔案，使用資料庫時請同時設定 STORAGE_PROVIDER=s3");
   const { app, scheduler } = await buildApp(env, { level: process.env.LOG_LEVEL ?? "warn", redact: ["req.headers.cookie", "req.headers.authorization"] });
   await app.ready();

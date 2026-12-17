@@ -18,10 +18,11 @@ export function sniff(b: Buffer): { mime: string; media: "photo" | "video" | "au
   return null;
 }
 
-export async function saveFile(ctx: Ctx, elderId: string, bytes: Buffer, mime: string) {
-  const key = `${elderId}/${crypto.randomUUID()}`;
+/** id 只給示範資料用：每個伺服器各自建立時編號一樣，照片網址換到哪個伺服器都打得開 */
+export async function saveFile(ctx: Ctx, elderId: string, bytes: Buffer, mime: string, id: string = crypto.randomUUID()) {
+  const key = `${elderId}/${id}`;
   await ctx.storage.put(key, bytes);
-  const [row] = await ctx.db.insert(files).values({ elderId, key, mime, size: bytes.length, sha256: sha256(bytes), createdAt: ctx.clock.now() }).returning();
+  const [row] = await ctx.db.insert(files).values({ id, elderId, key, mime, size: bytes.length, sha256: sha256(bytes), createdAt: ctx.clock.now() }).returning();
   return row!;
 }
 

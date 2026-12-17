@@ -536,6 +536,8 @@ describe("回憶時光與模擬帶路", () => {
     const fam = list.filter((m) => m.category === "family" && /全家在/.test(m.title));
     expect(fam.map((m) => m.title).sort()).toEqual(["全家在大樹下野餐", "全家在湖邊涼亭出遊"]);
     expect(fam.every((m) => m.source === "AI生成・懷舊情境示意圖")).toBe(true);
+    // 示範照片的檔案編號固定，換到另一個伺服器分身也打得開
+    expect(fam.map((m) => m.fileId).sort()).toEqual(["file-demo-photo-family-pavilion", "file-demo-photo-family-picnic"]);
     const titles = (c: string) => list.filter((m) => m.category === c && m.source.startsWith("AI生成")).map((m) => m.title).sort();
     expect(titles("hometown")).toEqual(["中山南路的熱鬧街景", "媽媽帶孩子在老街騎樓前"]);
     expect(titles("festival")).toEqual(["廟口掛滿紅燈籠", "熱鬧的年貨大街", "過年全家圍爐、拿紅包", "過年逛廟口小吃街"].sort());
@@ -554,5 +556,39 @@ describe("回憶時光與模擬帶路", () => {
     expect(r.body.steps).toHaveLength(3);
     expect(r.body.steps.every((s: { source: string }) => s.source === "map")).toBe(true);
     await h.close();
+  });
+});
+
+describe("多個伺服器分身（Vercel 展示模式）", () => {
+  const SECRET = { SESSION_SECRET: "test-secret-0123456789abcdef" };
+  const get = (h: Harness, url: string, cookies: Record<string, string>) => h.app.inject({ method: "GET", url, cookies });
+  it("在 A 登入，下一個請求送到 B 也認得；照片在 B 也打得開", async () => {
+    const [a, b] = await Promise.all([harness(undefined, undefined, true, SECRET), harness(undefined, undefined, true, SECRET)]);
+    expect((await get(b, "/api/elder/contacts", a.cookies.elder)).statusCode).toBe(200);
+    expect((await get(b, "/api/family/members", a.cookies.family)).statusCode).toBe(200);
+    expect((await get(b, "/api/config", a.cookies.elder)).json()).toMatchObject({ elder: true });
+    const list = (await a.call("elder", "GET", "/materials")).body as { fileId: string }[];
+    expect((await get(b, `/api/files/${list[0]!.fileId}`, a.cookies.elder)).statusCode).toBe(200);
+    // 長者的憑證不能當家屬用
+    expect((await get(b, "/api/family/members", a.cookies.elder)).statusCode).toBe(401);
+    await Promise.all([a.close(), b.close()]);
+  });
+  it("簽章不對、被改過、金鑰不同都不認", async () => {
+    const a = await harness(undefined, undefined, true, SECRET);
+    const other = await harness(undefined, undefined, true, { SESSION_SECRET: "another-secret-abcdef0123456789" });
+    const token = a.cookies.elder.memo_elder!;
+    const [body, sig] = token.split(".");
+    const forged = Buffer.from(JSON.stringify({ k: "elder", e: "demo-elder", u: null, x: Date.now() + 1e9 })).toString("base64url");
+    expect((await get(other, "/api/elder/contacts", a.cookies.elder)).statusCode).toBe(401);
+    expect((await get(a, "/api/elder/contacts", { memo_elder: `${forged}.${sig}` })).statusCode).toBe(401);
+    expect((await get(a, "/api/elder/contacts", { memo_elder: `${body}.x${sig!.slice(1)}` })).statusCode).toBe(401);
+    expect((await get(a, "/api/elder/contacts", { memo_elder: body! })).statusCode).toBe(401);
+    await Promise.all([a.close(), other.close()]);
+  });
+  it("沒有設定金鑰時維持原本做法：只認自己資料庫裡的登入", async () => {
+    const [a, b] = await Promise.all([harness(), harness()]);
+    expect(a.cookies.elder.memo_elder).not.toContain(".");
+    expect((await get(b, "/api/elder/contacts", a.cookies.elder)).statusCode).toBe(401);
+    await Promise.all([a.close(), b.close()]);
   });
 });
