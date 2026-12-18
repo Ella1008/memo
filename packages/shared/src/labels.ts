@@ -36,3 +36,15 @@ export const PARTICIPATION_LABEL: Record<(typeof PARTICIPATION)[number], string>
   full: "全程參與", some: "參與一部分", little: "只參與一點",
 };
 export const MEAL_WORD = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐" } as const;
+
+/** 家屬後台可以匯出的去識別化資料 */
+export const EXPORT_DATASETS = {
+  profile: "長者基本資料",
+  reports: "每日報告與今日摘要",
+  activities: "行事曆活動參與",
+  moods: "心情紀錄",
+  health: "健康回報",
+  chats: "聊天次數與聊天重點",
+  cognition: "對話量化指標（認知趨勢）",
+} as const;
+export type ExportDataset = keyof typeof EXPORT_DATASETS;

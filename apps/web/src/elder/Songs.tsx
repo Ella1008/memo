@@ -5,14 +5,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../lib/api.ts";
 import { createPlayer, type MusicPlayer } from "../lib/music.ts";
-import type { Song } from "../lib/types.ts";
+import type { Recommendations, Song } from "../lib/types.ts";
 import { listen, overlayActive, say, stopPageVoice, voice, voiceFree } from "../lib/voice.ts";
 import { Page } from "./Shell.tsx";
+
+/** 依出生年代推薦：10 到 30 歲時流行的歌 */
+const YOUNG = "年輕時的歌";
 
 export function SongsPage() {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["songs"], queryFn: () => api<{ songs: Song[]; playlists: { id: string; name: string; songIds: string[] }[] }>("/elder/songs") });
   const songs = data?.songs ?? [];
+  const rec = useQuery({ queryKey: ["recommendations", "songs"], queryFn: () => api<Recommendations>("/elder/recommendations") });
+  const reasons = new Map(rec.data?.songs.map((r) => [r.id, r.reason]));
   const [filter, setFilter] = useState("全部");
   const [queue, setQueue] = useState<string[]>([]);
   const [at, setAt] = useState(0);
@@ -25,8 +30,10 @@ export function SongsPage() {
   const v = voice.use();
   const current = songs.find((s) => s.id === queue[at]);
 
-  const filters = useMemo(() => ["全部", "最愛", ...new Set(songs.map((s) => s.language)), ...(data?.playlists.map((p) => p.name) ?? [])], [data]);
-  const list = filter === "全部" ? songs : filter === "最愛" ? songs.filter((s) => s.favorite) : songs.filter((s) => s.language === filter || data?.playlists.find((p) => p.name === filter)?.songIds.includes(s.id));
+  const filters = useMemo(() => ["全部", ...(reasons.size ? [YOUNG] : []), "最愛", ...new Set(songs.map((s) => s.language)), ...(data?.playlists.map((p) => p.name) ?? [])], [data, reasons.size]);
+  const list = filter === "全部" ? songs
+    : filter === YOUNG ? (rec.data?.songs ?? []).flatMap((r) => songs.filter((s) => s.id === r.id))
+    : filter === "最愛" ? songs.filter((s) => s.favorite) : songs.filter((s) => s.language === filter || data?.playlists.find((p) => p.name === filter)?.songIds.includes(s.id));
 
   const step = (d: number) => setAt((i) => (queue.length ? (i + d + queue.length) % queue.length : 0));
   const stepRef = useRef(step);
@@ -88,7 +95,7 @@ export function SongsPage() {
     <Page title="聽聽老歌" className="songs" side={<button className="btn btn-yes btn-lg" onClick={() => void hear()}><Mic aria-hidden />用說的點歌</button>}>
       <div className="song-list">
         <div className="chips" role="group" aria-label="分類">{filters.map((f) => <button key={f} className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}</div>
-        <ul>{list.map((s, i) => <li key={s.id} className={s.id === current?.id ? "on" : ""}><button onClick={() => playList(list.map((x) => x.id), i)}><b>{s.title}</b><span>{s.artist}　{s.decade} 年代</span></button></li>)}
+        <ul>{list.map((s, i) => <li key={s.id} className={s.id === current?.id ? "on" : ""}><button onClick={() => playList(list.map((x) => x.id), i)}><b>{s.title}</b><span>{filter === YOUNG && reasons.get(s.id) ? reasons.get(s.id) : `${s.artist}　${s.decade} 年代`}</span></button></li>)}
           {data && list.length === 0 && <li className="empty">這裡還沒有歌。聽到喜歡的，按愛心就會放進來。</li>}</ul>
       </div>
       <div className="now-playing">

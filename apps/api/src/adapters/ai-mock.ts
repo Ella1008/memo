@@ -1,5 +1,13 @@
 import { matchDestination, needsHelp, normalize, type Candidate } from "@memo/shared";
-import type { ActivityKey, AiProvider, ElderContext, MaterialFacts, MoodKey, Turn } from "./ai.ts";
+import type { ActivityKey, AiProvider, ElderContext, MaterialFacts, MoodKey, PhotoInput, Turn } from "./ai.ts";
+
+/** 規則版標籤：從家屬寫的名稱與地點找關鍵字。看不到畫面，所以不猜年代 */
+const TAG_WORDS: [RegExp, string][] = [
+  [/騎樓/, "騎樓"], [/老街|街/, "街景"], [/城門/, "城門"], [/廟/, "廟宇"], [/燈籠/, "紅燈籠"], [/年貨|小吃|攤/, "市集攤販"],
+  [/圍爐|年夜飯/, "圍爐"], [/紅包/, "紅包"], [/過年|新年|春節/, "過年"], [/野餐|草地/, "野餐"], [/涼亭|湖/, "湖邊涼亭"],
+  [/三合院/, "三合院"], [/風車/, "風車"], [/稻田/, "稻田"], [/蝴蝶/, "蝴蝶"], [/書|讀/, "閱讀"], [/教室|上課/, "教室"],
+  [/排球|運動/, "運動會"], [/同學|朋友/, "同學"], [/義診|醫療|藥/, "醫療服務"], [/健康宣導|社區/, "社區活動"], [/全家|一家人|家人/, "全家福"],
+];
 
 /** 規則版回覆。沒有 Claude 金鑰或呼叫失敗時使用，畫面會標示「模擬」。 */
 export class MockAi implements AiProvider {
@@ -44,5 +52,22 @@ export class MockAi implements AiProvider {
   }
   async destination(text: string, candidates: Candidate[]) {
     return matchDestination(text, candidates);
+  }
+  /** 規則版：照紀錄的順序挑重點，不改寫內容 */
+  async dailySummary(elder: ElderContext, records: string[]) {
+    const pick = (re: RegExp) => records.filter((r) => re.test(r));
+    const attention = pick(/^要留意：/).map((r) => r.replace(/^要留意：/, ""));
+    const status = pick(/^狀況：/).map((r) => r.replace(/^狀況：/, ""));
+    const did = pick(/^做了：/).map((r) => r.replace(/^做了：/, ""));
+    const parts = [
+      attention.length ? `要留意：${attention.slice(0, 2).join("；")}。` : "",
+      status.length ? `${elder.nickname}今天${status.slice(0, 2).join("，")}。` : "",
+      did.length ? `做了${did.slice(0, 4).join("、")}。` : `${elder.nickname}今天沒有活動紀錄。`,
+    ];
+    return parts.filter(Boolean).join("");
+  }
+  async tagPhoto(p: PhotoInput) {
+    const text = `${p.title} ${p.place}`;
+    return { tags: [...new Set(TAG_WORDS.filter(([re]) => re.test(text)).map(([, t]) => t))].slice(0, 8), decade: null };
   }
 }

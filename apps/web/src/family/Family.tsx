@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CalendarDays, ChartNoAxesColumn, ClipboardList, FileText, Footprints, House, Images, ListChecks, MapPin, MenuIcon, NotebookPen, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumn, ClipboardList, FileText, Footprints, House, Images, ListChecks, MapPin, TrendingUp, MenuIcon, NotebookPen, ShieldCheck, UserRound } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { api, message } from "../lib/api.ts";
@@ -9,7 +9,7 @@ import { Field, Linked } from "./ui.tsx";
 
 const NAV = [
   ["", "今天", House], ["elder", "長者資料", UserRound], ["care", "生活照護", ClipboardList], ["calendar", "行事曆", CalendarDays], ["activities", "活動紀錄", ListChecks], ["care-records", "回診照護紀錄", NotebookPen], ["places", "常去地點", MapPin], ["materials", "懷舊素材", Images],
-  ["trips", "出門紀錄", Footprints], ["notifications", "通知與求助", Bell], ["reports", "每日報告", FileText], ["interactions", "互動報告", ChartNoAxesColumn], ["privacy", "隱私與同意", ShieldCheck],
+  ["trips", "出門紀錄", Footprints], ["notifications", "通知與求助", Bell], ["reports", "每日報告", FileText], ["interactions", "互動報告", ChartNoAxesColumn], ["cognition", "認知趨勢", TrendingUp], ["privacy", "隱私與同意", ShieldCheck],
 ] as const;
 export interface FamilyMe { user: { name: string; guardian: boolean }; elder: { name: string; nickname: string }; isDemo: boolean }
 export const useFamilyMe = () => useQuery({ queryKey: ["family-me", "elder"], queryFn: () => api<FamilyMe>("/family/me") });

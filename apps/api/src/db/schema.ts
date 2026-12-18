@@ -1,6 +1,16 @@
 import { boolean, date, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, LatLng, MOODS, NavStep, OccurrenceView, PARTICIPATION } from "@memo/shared";
 
+/** 每日報告最上面的「今日摘要」 */
+export interface DayOverview {
+  /** 給家屬看的兩三句話 */
+  text: string;
+  /** 誰寫的 text：claude、gemini 是 AI 依紀錄寫的；mock 是規則組出來的 */
+  provider: "claude" | "gemini" | "mock";
+  status: string[];
+  did: string[];
+  attention: string[];
+}
 const pk = () => text("id").primaryKey().$defaultFn(() => crypto.randomUUID());
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => ts("created_at").notNull();
@@ -86,6 +96,11 @@ export const materials = pgTable("materials", {
   story: text("story").notNull(),
   /** 時光隧道：同一個地方的「後來」 */
   pairedNowId: text("paired_now_id"),
+  /** 自動標籤（場景、物品、氣氛）。tagSource：ai 是看圖產生，rule 是從說明文字推得，空字串是還沒標 */
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  /** 照片看起來的年代，例如 1960；只用來推薦，不當成事實念給長者聽 */
+  eraGuess: integer("era_guess"),
+  tagSource: text("tag_source").$type<"" | "ai" | "rule">().notNull().default(""),
   createdAt: created(),
 });
 
@@ -338,10 +353,34 @@ export const chats = pgTable("chats", {
   language: text("language").$type<"國語" | "台語" | "客語">().notNull(),
   turns: jsonb("turns").$type<{ role: "user" | "assistant"; text: string }[]>().notNull(),
   turnCount: integer("turn_count").notNull().default(0),
+  /** 有量到說話時間的句子：字數與毫秒，用來算語速 */
+  speechChars: integer("speech_chars").notNull().default(0),
+  speechMs: integer("speech_ms").notNull().default(0),
   startedAt: ts("started_at").notNull(),
   lastActiveAt: ts("last_active_at").notNull(),
   endedAt: ts("ended_at"),
 });
+/**
+ * 每段聊天結束時算好的數字，原文已經刪掉。只存數字，用來畫認知變化趨勢；不是診斷。
+ * 保存一年（聊天紀錄本身只保存 30 天）。
+ */
+export const chatMetrics = pgTable("chat_metrics", {
+  id: pk(),
+  elderId: elderId(),
+  date: date("date", { mode: "string" }).notNull(),
+  /** 長者說了幾句 */
+  utterances: integer("utterances").notNull(),
+  /** 長者說的總字數（不含標點） */
+  chars: integer("chars").notNull(),
+  /** 詞彙豐富度：每 50 字裡平均有幾個不同的字，0–1 */
+  richness: doublePrecision("richness").notNull(),
+  /** 重複敘事：和先前說過的句子幾乎一樣的句子比例，0–1 */
+  repeatRatio: doublePrecision("repeat_ratio").notNull(),
+  /** 語速（字／分鐘）；沒有量到說話時間時為 null */
+  charsPerMinute: doublePrecision("chars_per_minute"),
+  createdAt: created(),
+});
+
 export const chatSummaries = pgTable("chat_summaries", {
   id: pk(),
   elderId: elderId(),
@@ -398,6 +437,8 @@ export const dailyReports = pgTable("daily_reports", {
   elderId: elderId(),
   date: date("date", { mode: "string" }).notNull(),
   sections: jsonb("sections").$type<{ title: string; items: string[] }[]>().notNull(),
+  /** 今日摘要：狀況、做了什麼、要留意的事，加上一段給家屬看的短文 */
+  overview: jsonb("overview").$type<DayOverview>(),
   createdAt: created(),
 }, (t) => [uniqueIndex("daily_report_day").on(t.elderId, t.date)]);
 /** 只新增不修改；每個 scope 以最後一筆為準 */

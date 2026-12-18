@@ -1,8 +1,8 @@
 import {
-  CATEGORY_LABEL, CHANNEL_LABEL, CHANNELS, CONSENT_LABEL, LANGUAGES, MATERIAL_CATEGORIES, WEEKDAYS,
+  CATEGORY_LABEL, CHANNEL_LABEL, CHANNELS, CONSENT_LABEL, EXPORT_DATASETS, LANGUAGES, MATERIAL_CATEGORIES, WEEKDAYS,
   type ElderProfileInput, type FamilyMemberInput, type MaterialInput, type ReminderInput, type SongInput,
 } from "@memo/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, message } from "../lib/api.ts";
 import { useConfig } from "../lib/config.ts";
@@ -102,7 +102,7 @@ export function CarePage() {
   return (
     <>
       <h1>生活照護</h1>
-      <p>時間到了，米莫會自己跳出來並念給長者聽。90 秒沒有回應就通知照護者。回診提醒請在「行事曆」新增，米莫會在前一天晚上 7 點、當天早上 7 點和看診前 5 分鐘提醒。</p>
+      <p>時間到了，米莫會自己跳出來並念給長者聽。90 秒沒有回應就通知照護者。回診提醒請在「行事曆」新增，米莫會在前一天晚上 7 點，以及看診前 2 小時、前 1 小時提醒。</p>
       <Section title="每天的提醒" action={<button className="primary" onClick={() => setEdit({ id: null, value: blank })}>新增提醒</button>}>
         <ul className="list">{data?.slice().sort((a, b) => a.time.localeCompare(b.time)).map((r) => <li key={r.id} className={r.enabled ? "" : "off"}><b>{r.time}</b><span>{r.title}<small>{[KIND[r.kind], r.weekdays.length === 7 ? "每天" : `週${[...r.weekdays].sort().map((d) => WEEKDAYS[d]).join("、")}`, r.detail, r.kind === "medication" && r.prepMinutes > 0 && `提早 ${r.prepMinutes} 分鐘備藥`, !r.enabled && "已停用"].filter(Boolean).join("　")}</small></span>
           <button className="link" onClick={() => setEdit({ id: r.id, value: clean(r) })}>編輯</button><ConfirmButton label="刪除" ask="要刪除這個提醒嗎？" onConfirm={del(`/family/reminders/${r.id}`)} /></li>)}</ul>
@@ -135,16 +135,27 @@ export function MaterialsPage() {
   const { data } = useQuery({ queryKey: ["materials"], queryFn: () => api<Material[]>("/family/materials") });
   const photos = useQuery({ queryKey: ["photos", "consents"], queryFn: () => api<{ allowed: boolean; photos: { id: string; fileId: string; createdAt: string; activity: string; feeling: string }[] }>("/family/photos") });
   const [edit, setEdit] = useState<Editing<MaterialInput>>(null);
+  const [tagNote, setTagNote] = useState("");
+  const qc = useQueryClient();
+  const tagAll = useSubmit(async () => {
+    const r = await api<{ count: number; ai: number }>("/family/materials/tags", { method: "POST" });
+    setTagNote(r.ai ? `已用 AI 看圖替 ${r.count} 張照片加標籤。` : `已替 ${r.count} 張照片加標籤。現在沒有可用的 AI，標籤是從照片說明找關鍵字，不會推測年代。`);
+    await qc.invalidateQueries({ queryKey: ["materials"] });
+  });
+  const tagOne = (id: string) => api(`/family/materials/${id}/tags`, { method: "POST" }).then(() => qc.invalidateQueries({ queryKey: ["materials"] }), (e: unknown) => setTagNote(message(e)));
   const blank: MaterialInput = { title: "", category: "family", era: "", place: "", people: "", source: "", story: "", pairedNowId: null };
   const clean = (m: Material): MaterialInput => ({ title: m.title, category: m.category as MaterialInput["category"], era: m.era, place: m.place, people: m.people, source: m.source, story: m.story, pairedNowId: m.pairedNowId });
   return (
     <>
       <h1>懷舊素材</h1>
       <p>上傳後可以改說明，但不能修改照片本身。米莫只會根據您填的內容發問，不會自己編故事。</p>
-      <Section title="老照片、影片、錄音" action={<button className="primary" onClick={() => setEdit({ id: null, value: blank })}>上傳素材</button>}>
+      <Section title="老照片、影片、錄音" action={<span className="row"><button onClick={() => void tagAll.submit()} disabled={tagAll.busy}>{tagAll.busy ? "加標籤中…" : "全部照片加標籤"}</button><button className="primary" onClick={() => setEdit({ id: null, value: blank })}>上傳素材</button></span>}>
+        <p className="muted">標籤與推測年代用來依長者的出生年代推薦照片（10 到 30 歲那幾年的照片最容易引起回憶）。推測的年代只用來推薦，不會念給長者聽。</p>
+        {tagAll.error && <p className="error" role="alert">{tagAll.error}</p>}{tagNote && <p className="ok" role="status">{tagNote}</p>}
         <ul className="gallery">{data?.map((m) => <li key={m.id}>{m.media === "photo" ? <img src={`/api/files/${m.fileId}`} alt={m.title} loading="lazy" /> : m.media === "video" ? <video src={`/api/files/${m.fileId}`} controls preload="metadata" /> : <audio src={`/api/files/${m.fileId}`} controls />}
           <b>{m.title}</b><small>{[CATEGORY_LABEL[m.category as keyof typeof CATEGORY_LABEL], m.era, m.place, m.people].filter(Boolean).join("　")}</small>{m.pairedNowId && <small>時光隧道：對照「{data.find((x) => x.id === m.pairedNowId)?.title}」</small>}
-          <span><button className="link" onClick={() => setEdit({ id: m.id, value: clean(m) })}>編輯說明</button><ConfirmButton label="刪除" ask="會連原檔一起刪除。" onConfirm={del(`/family/materials/${m.id}`)} /></span></li>)}</ul>
+          {m.media === "photo" && <small className="tags">{m.tags.length ? `標籤：${m.tags.join("、")}` : "還沒有標籤"}{m.eraGuess ? `　看起來是 ${m.eraGuess} 年代` : ""}{m.tagSource && `（${m.tagSource === "ai" ? "AI 看圖" : "依說明文字"}）`}</small>}
+          <span><button className="link" onClick={() => setEdit({ id: m.id, value: clean(m) })}>編輯說明</button>{m.media === "photo" && <button className="link" onClick={() => void tagOne(m.id)}>重新加標籤</button>}<ConfirmButton label="刪除" ask="會連原檔一起刪除。" onConfirm={del(`/family/materials/${m.id}`)} /></span></li>)}</ul>
         {data?.length === 0 && <Empty>還沒有素材。從一張長者熟悉的老照片開始。</Empty>}
       </Section>
       <Songs />
@@ -233,6 +244,12 @@ export function PrivacyPage() {
         <p>{data.guardian ? "您是法定代理人，可以代替長者決定。每次更改都會留下紀錄。" : "只有長者本人能在米莫的「設定」裡更改，家屬看得到但不能代為同意。"}</p>
         <ul className="list">{data.consents.map((c) => <li key={c.scope}><b>{c.granted ? "同意" : "不同意"}</b><span>{CONSENT_LABEL[c.scope].title}<small>{c.at ? `${when(c.at)}　由${c.by === "elder" ? "長者本人" : "法定代理人"}決定` : "還沒有決定過，視為不同意"}</small></span>
           {data.guardian && <ConfirmButton className="link" label={c.granted ? "撤回同意" : "代為同意"} ask="會留下紀錄。" onConfirm={() => api("/family/consents", { body: { scope: c.scope, granted: !c.granted } })} />}</li>)}</ul>
+      </Section>
+      <Section title="匯出去識別化資料">
+        <p>下載成 CSV，Excel 或 Python（pandas）都能直接開，可用於成效評估或研究。</p>
+        <ul className="bullets"><li>長者的姓名、稱呼換成「長者A」，家屬與照護者換成「家屬1」「家屬2」…</li><li>電話、Email、地址一律遮蔽；心情、健康回報、聊天重點等文字裡出現的也會替換。</li><li>出生年只留年代，出生地只留地區。日期會保留，方便看前後變化。</li></ul>
+        <p className="muted">去識別化不等於完全匿名：搭配其他資料仍可能認出本人，下載的檔案請妥善保管。每次下載都會記在下面的操作紀錄。</p>
+        <ul className="list">{(Object.entries(EXPORT_DATASETS) as [string, string][]).map(([k, label]) => <li key={k}><b>{label}</b><span><a className="button" href={`/api/family/export/${k}.csv`} download>下載 CSV</a></span></li>)}</ul>
       </Section>
       <Section title="位置紀錄"><p>目前有 {data.locationCount} 筆，超過 {data.retentionDays} 天自動刪除。保留天數可以在「長者資料」修改。</p><ConfirmButton className="danger" label="刪除全部位置紀錄" ask="刪除後無法復原。" onConfirm={del("/family/locations")} /></Section>
       <Section title="操作紀錄"><ul className="list">{data.audit.map((a) => <li key={a.id}><b>{when(a.createdAt)}</b><span>{a.actor} {a.action}：{a.target}</span></li>)}{!data.audit.length && <EmptyItem>還沒有紀錄。</EmptyItem>}</ul></Section>

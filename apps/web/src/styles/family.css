@@ -28,6 +28,11 @@ html[data-surface="family"] { font-size: 16px; background: #f5f8f6; line-height:
 .pre { white-space: pre-line; }
 
 .admin button:not(.link, .link-danger, .icon-btn, .day, .ev), .family-login button, dialog button:not(.link, .link-danger, .icon-btn, .combo li button) { min-height: 42px; padding: 0 16px; border: 1px solid #5f7f75; border-radius: 8px; background: #fff; font-weight: 600; }
+.admin a.button { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border: 1px solid #5f7f75; border-radius: 8px; background: #fff; color: inherit; font-weight: 600; text-decoration: none; }
+.bullets { margin: 6px 0 10px 1.2em; padding: 0; }
+.bullets li { margin: 4px 0; }
+.admin .row { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.gallery .tags { color: var(--ink-2); }
 .admin button.primary.primary, .family-login button.primary, dialog button.primary.primary { background: var(--green); border-color: var(--green); color: #fff; }
 .admin button.danger.danger { border-color: var(--red); color: var(--red); }
 [data-surface="family"] button:disabled { opacity: .55; }
@@ -145,6 +150,13 @@ dialog > header { display: flex; justify-content: space-between; align-items: ce
 .report dl { margin-top: 14px; }
 .report dt { font-weight: 700; }
 .report dd .attention { padding: 0 6px; border-radius: 4px; }
+.overview { margin-top: 14px; padding: 16px 18px; border-radius: 10px; background: #eef5f1; }
+.overview h3 { font-size: 1rem; margin: 0 0 6px; }
+.overview-text { font-size: 1.1rem; line-height: 1.7; margin: 0 0 12px; }
+.overview-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.overview-cols ul { margin: 0; padding-left: 1.1em; }
+.overview-cols li { margin: 3px 0; }
+.overview-cols .attention { font-weight: 600; }
 
 .alerts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); z-index: 5; }
 .alerts > div { background: #fff; border: 2px solid var(--red); border-radius: 12px; padding: 12px 16px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
@@ -166,6 +178,22 @@ dialog > header { display: flex; justify-content: space-between; align-items: ce
   .list li > span:not(.confirm-inline) { flex-basis: 60%; }
   .report { padding: 18px; }
   .report dl > div { grid-template-columns: 1fr; gap: 2px; }
+  .overview-cols { grid-template-columns: 1fr; }
 }
 @media print { .care-actions, .records th:last-child, .records td:last-child, .cat-legend { display: none; } }
 @media print { .admin aside, .toolbar, .alerts { display: none; } .admin { display: block; } .report { border: 0; } }
+
+/* 認知趨勢：每個指標一張小圖，單一系列不放圖例 */
+.notice { padding: 10px 14px; border-left: 4px solid #b7791f; background: #fff8e6; border-radius: 6px; margin: 10px 0; }
+.admin .small { font-size: 14px; }
+.trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); column-gap: 36px; }
+.trend { position: relative; margin: 4px 0 0; }
+.trend svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.trend .grid { stroke: #e3e3e3; stroke-width: 1; }
+.trend .axis { fill: #666666; font-size: 11px; }
+.trend .line { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend .dot { fill: #257de0; stroke: #f5f8f6; stroke-width: 2; }
+.trend .crosshair { stroke: #666666; stroke-width: 1; stroke-dasharray: 3 3; }
+.trend-tip { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; background: #fff; border: 1px solid #d5e1db; border-radius: 6px; padding: 4px 8px; font-size: 13px; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .12); }
+.trend-tip b { display: block; color: #191919; font-size: 15px; }
+.trend-tip span { color: #666666; }

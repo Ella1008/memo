@@ -17,7 +17,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     providers: {
       ai: ctx.ai.name, maps: ctx.mapsProvider.simulated ? "mock" : "google",
       sms: ctx.notify.sms.simulated ? "mock" : "twilio", line: ctx.notify.line.simulated ? "mock" : "line", email: ctx.notify.email.simulated ? "mock" : "smtp",
-      robot: "mock", music: "mock",
+      robot: "mock", music: "mock", asr: ctx.asr?.name ?? "browser",
     },
   }));
   app.post("/api/auth/family", limit, async (req, reply) => {

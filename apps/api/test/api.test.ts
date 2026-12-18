@@ -71,16 +71,19 @@ describe("登入與權限", () => {
 });
 
 describe("提醒排程", () => {
-  it("08:30 同時有回診和其他提醒時一次只跳一個，回應後才跳下一個", async () => {
-    const r = await h.call("family", "POST", "/reminders", { kind: "other", title: "喝水", time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6], detail: "", prepMinutes: 0, enabled: true });
+  it("08:00（看診前 2 小時）同時有回診和其他提醒時一次只跳一個，回應後才跳下一個", async () => {
+    const r = await h.call("family", "POST", "/reminders", { kind: "other", title: "喝水", time: "08:00", weekdays: [0, 1, 2, 3, 4, 5, 6], detail: "", prepMinutes: 0, enabled: true });
     expect(r.status).toBe(200);
-    await h.at(D, "08:30");
-    expect(await h.current()).toMatchObject({ kind: "visit", title: "回診：安心紀念醫院" });
-    const visit = await h.current();
-    expect(visit.lines.map((l: { label: string }) => l.label)).toEqual(["醫院", "時間", "看診", "要帶"]);
-    await h.call("elder", "POST", `/occurrences/${visit.id}/respond`, { intent: "done", transcript: "知道了", via: "voice" });
-    await h.pass(1);
-    expect(await h.current()).toMatchObject({ kind: "other", title: "喝水" });
+    await h.at(D, "08:00");
+    // 同一刻有三個提醒：吃藥最優先，接著回診，最後才是一般提醒
+    const seen: { kind: string; title: string; lines: { label: string }[] }[] = [];
+    for (let o = await h.current(); o; o = await h.current()) {
+      seen.push(o);
+      await h.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: "done", transcript: "知道了", via: "voice" });
+      await h.pass(1);
+    }
+    expect(seen.map((o) => o.title)).toEqual(["早上的藥", "回診：安心紀念醫院", "喝水"]);
+    expect(seen[1]!.lines.map((l) => l.label)).toEqual(["醫院", "時間", "看診", "要帶"]);
   });
   it("示範工具把時間往回跳，同一個提醒可以再示範一次", async () => {
     for (let i = 0; i < 2; i++) {
@@ -153,7 +156,7 @@ describe("提醒排程", () => {
     await h.pass(1);
     expect((await notices()).filter((x) => x.title === "沒有提醒到：早上的藥" && x.channel === "inapp")).toHaveLength(1);
   });
-  it("回診前一天 19:00 提醒、07:02 念當天行程、行程前 5 分鐘提醒", async () => {
+  it("回診前一天 19:00、前 2 小時、前 1 小時提醒，07:02 念當天行程", async () => {
     await h.at("2026-03-01", "19:00");
     expect(await h.current()).toMatchObject({ kind: "visit", speech: expect.stringContaining("明天早上10點") });
     await h.at(D, "07:02");
@@ -165,16 +168,21 @@ describe("提醒排程", () => {
     }
     expect(morning.map((o) => o.kind)).toEqual(["meal", "daily_brief"]);
     expect(morning[1]!.speech).toContain("今天有2件事");
-    await h.at(D, "08:30");
-    expect(await h.current()).toMatchObject({ kind: "visit", speech: expect.stringContaining("今天早上10點要去安心紀念醫院") });
-    await h.at(D, "09:55");
-    const kinds: string[] = [];
-    for (let o = await h.current(); o; o = await h.current()) {
-      kinds.push(o.kind);
-      await h.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: "done", via: "button" });
-      await h.pass(1);
-    }
-    expect(kinds).toContain("visit");
+    const drain = async () => {
+      const got: { kind: string; speech: string }[] = [];
+      for (let o = await h.current(); o; o = await h.current()) {
+        got.push(o);
+        await h.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: "done", via: "button" });
+        await h.pass(1);
+      }
+      return got;
+    };
+    await h.at(D, "08:00");
+    const twoHours = (await drain()).find((o) => o.kind === "visit");
+    expect(twoHours?.speech).toContain("今天早上10點要去安心紀念醫院");
+    await h.at(D, "09:00");
+    const oneHour = (await drain()).find((o) => o.kind === "visit");
+    expect(oneHour?.speech).toContain("再一個小時就要看診了");
     await h.at(D, "14:55");
     const soon: string[] = [];
     for (let o = await h.current(); o; o = await h.current()) {
@@ -456,8 +464,12 @@ describe("電量、報告、素材", () => {
     await h.call("elder", "POST", "/moods", { mood: "good" });
     await h.at("2026-03-03", "00:01");
     const r = (await h.call("family", "GET", `/reports/${D}`)).body;
-    expect(r.sections.map((s: { title: string }) => s.title)).toEqual(["用藥", "用餐", "回診", "心情", "健康回報（長者自己說的）", "互動", "拍照", "求助", "出門", "主動提醒", "電量"]);
-    expect(r.sections[3].items[0]).toContain("還不錯");
+    expect(r.sections.map((s: { title: string }) => s.title)).toEqual(["用藥", "用餐", "回診", "行事曆活動", "心情", "健康回報（長者自己說的）", "互動", "拍照", "求助", "出門", "主動提醒", "電量"]);
+    expect(r.sections[4].items[0]).toContain("還不錯");
+    // 今日摘要：狀況、做了什麼、要留意的事，加上一段短文
+    expect(r.overview.status).toContain("心情還不錯");
+    expect(r.overview.text).toContain("王奶奶今天心情還不錯");
+    expect(r.text).toContain("【今日摘要】");
   });
   it("當天提早看報告不會擋掉 20:00 的正式報告", async () => {
     expect((await h.call("family", "GET", `/reports/${D}`)).body.preview).toBe(true);

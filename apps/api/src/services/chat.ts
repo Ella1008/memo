@@ -1,7 +1,7 @@
-import { MINUTE, needsHelp } from "@memo/shared";
+import { measureChat, MINUTE, needsHelp, speechChars, twDate } from "@memo/shared";
 import { and, eq, isNull, lt } from "drizzle-orm";
 import type { ElderContext } from "../adapters/ai.ts";
-import { chats, chatSummaries, interactionLogs } from "../db/schema.ts";
+import { chatMetrics, chats, chatSummaries, interactionLogs } from "../db/schema.ts";
 import { hasConsent, latestConsent } from "./consent.ts";
 import { withAi, type Ctx } from "./context.ts";
 import { AppError, notFound } from "./errors.ts";
@@ -33,22 +33,32 @@ async function openChat(ctx: Ctx, elderId: string, id: string) {
   return c;
 }
 
-export async function sendChat(ctx: Ctx, elder: Elder, id: string, text: string) {
+export async function sendChat(ctx: Ctx, elder: Elder, id: string, text: string, speechMs?: number) {
   const c = await openChat(ctx, elder.id, id);
+  // 有量到說話時間的句子才算進語速
+  const timed = speechMs && speechMs > 0 ? { speechChars: c.speechChars + speechChars(text).length, speechMs: c.speechMs + speechMs } : {};
   const { value: say, provider, degraded } = await withAi(ctx, (ai) => ai.chat(elderContext(elder), c.language, c.turns.slice(-MAX_HISTORY), text));
   await ctx.db
     .update(chats)
-    .set({ turns: [...c.turns, { role: "user", text }, { role: "assistant", text: say }], turnCount: c.turnCount + 1, lastActiveAt: ctx.clock.now() })
+    .set({ turns: [...c.turns, { role: "user", text }, { role: "assistant", text: say }], turnCount: c.turnCount + 1, lastActiveAt: ctx.clock.now(), ...timed })
     .where(eq(chats.id, id));
   return { say, provider, degraded, offerHelp: needsHelp(text) };
 }
 
-/** 結束聊天。有授權才產生摘要；不論有沒有授權，原文都會清掉。 */
+/**
+ * 結束聊天。有授權才產生摘要與量化指標；不論有沒有授權，原文都會清掉。
+ * 量化指標只存數字（句數、字數、詞彙豐富度、重複比例、語速），看不出說了什麼。
+ */
 export async function endChat(ctx: Ctx, elder: Elder, id: string): Promise<{ summarized: boolean }> {
   const c = await openChat(ctx, elder.id, id);
   let summarized = false;
   try {
     const consent = await latestConsent(ctx, elder.id, "chat_summary");
+    const said = c.turns.filter((t) => t.role === "user").map((t) => t.text);
+    if (consent?.granted && said.length) {
+      const m = measureChat(said, { chars: c.speechChars, ms: c.speechMs });
+      if (m.chars) await ctx.db.insert(chatMetrics).values({ elderId: elder.id, date: twDate(c.startedAt), ...m, createdAt: ctx.clock.now() });
+    }
     if (consent?.granted && c.turns.length) {
       const { value: summary, provider } = await withAi(ctx, (ai) => ai.summarize(elderContext(elder), c.turns));
       // 產生摘要需要幾秒，期間長者可能撤回同意

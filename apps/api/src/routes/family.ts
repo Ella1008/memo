@@ -1,6 +1,6 @@
 import {
   ActivityRecordInput, addDays, CalendarEventInput, CareRecordInput, CONSENT_SCOPES, ConsentInput, DateStr, ElderProfileInput, FamilyMemberInput, MaterialInput, PlaceInput, ReminderInput, ResetPin,
-  SongInput, twDate, twDateTime, VisitDetail,
+  EXPORT_DATASETS, SongInput, twDate, twDateTime, VisitDetail, type ExportDataset,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -8,18 +8,21 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   auditLogs, calendarEvents, careRecords, chats, chatSummaries, consentRecords, dailyReports, deviceLogs, deviceStatus, elders, familyMembers, healthReports,
-  interactionLogs, locationPoints, materials, moodLogs, notifications, occurrences, photoRecords, places, reminders, sessions, songs, sosEvents, users, visitInfos,
+  interactionLogs, locationPoints, materials, moodLogs, notifications, occurrences, photoRecords, places, reminders, sessions, songs, sosEvents, users, visitInfos, type DayOverview,
 } from "../db/schema.ts";
 import { DEMO, seedDemo } from "../db/seed.ts";
 import { changePassword, NewPassword } from "../services/accounts.ts";
 import { familyActivity, monthActivities } from "../services/activities.ts";
 import { sessionOf } from "../services/auth.ts";
+import { cognitionTrend } from "../services/cognition.ts";
 import { audit, hasConsent, latestConsent, setConsent } from "../services/consent.ts";
 import type { Ctx } from "../services/context.ts";
 import { AppError, notFound } from "../services/errors.ts";
+import { exportCsv, exportFileName } from "../services/export.ts";
 import { removeFile, saveUpload } from "../services/files.ts";
 import { maps, mapsSpentToday, MapsUnavailable } from "../services/maps.ts";
 import { notifyFamily } from "../services/notifications.ts";
+import { tagMaterial } from "../services/recommend.ts";
 import { buildReport, composeReport, reportText } from "../services/report.ts";
 import { REPORT_TIME } from "../services/scheduler.ts";
 import { hashSecret } from "../services/security.ts";
@@ -245,7 +248,22 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
       const [m] = await db.insert(materials).values({ ...v, elderId: req.elder.id, fileId: file.id, media, createdAt: ctx.clock.now() }).returning();
       await audit(ctx, req.elder.id, req.actor.name, "上傳", `素材：${v.title}`);
       ctx.bus.changed(req.elder.id, "materials");
+      // 照片上傳後順便加標籤；失敗不影響上傳，之後可以再按「加標籤」
+      const tagged = media === "photo" ? await tagMaterial(ctx, req.elder.id, m!.id).catch((err: unknown) => { ctx.log.warn({ err: String(err) }, "照片加標籤失敗"); return null; }) : null;
+      return tagged ?? m;
+    });
+    app.post<WithId>("/materials/:id/tags", async (req) => {
+      const m = await tagMaterial(ctx, req.elder.id, req.params.id);
+      if (!m) throw notFound("這張照片");
       return m;
+    });
+    /** 一次替全部照片加標籤（依序處理，避免一次送太多請求給 AI） */
+    app.post("/materials/tags", async (req) => {
+      const list = await db.select({ id: materials.id }).from(materials).where(and(eq(materials.elderId, req.elder.id), eq(materials.media, "photo")));
+      let ai = 0;
+      for (const { id } of list) if ((await tagMaterial(ctx, req.elder.id, id))?.tagSource === "ai") ai++;
+      await audit(ctx, req.elder.id, req.actor.name, "加標籤", `懷舊照片 ${list.length} 張`);
+      return { count: list.length, ai };
     });
     // 只能改說明文字。沒有任何路徑可以替換或編輯原始照片。
     app.put<WithId>("/materials/:id", async (req) => {
@@ -293,8 +311,8 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
     app.get("/sos", async ({ elder }) => db.select().from(sosEvents).where(eq(sosEvents.elderId, elder.id)).orderBy(desc(sosEvents.createdAt)).limit(30));
     const reportFor = async (elderId: string, date: string) =>
       (await db.select().from(dailyReports).where(and(eq(dailyReports.elderId, elderId), eq(dailyReports.date, date))))[0] ?? buildReport(ctx, elderId, date);
-    const reportView = (nickname: string, r: { date: string; sections: { title: string; items: string[] }[]; createdAt: Date }, preview: boolean) =>
-      ({ date: r.date, sections: r.sections, createdAt: r.createdAt, text: reportText(nickname, r), preview });
+    const reportView = (nickname: string, r: { date: string; sections: { title: string; items: string[] }[]; overview?: DayOverview | null; createdAt: Date }, preview: boolean) =>
+      ({ date: r.date, sections: r.sections, overview: r.overview ?? null, createdAt: r.createdAt, text: reportText(nickname, r), preview });
     const reportDate = (raw: string) => {
       const date = DateStr.parse(raw);
       if (date > twDate(ctx.clock.now())) throw new AppError(400, "這一天還沒到");
@@ -320,6 +338,7 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
       await notifyFamily(ctx, req.elder.id, { severity: "info", title: `${req.elder.nickname} ${date} 的報告`, body: reportText(req.elder.nickname, report), refType: "report", refId: date }, [channel]);
       return { ok: true, simulated: ctx.notify[channel].simulated };
     });
+    app.get("/cognition", async ({ elder }) => cognitionTrend(ctx, elder.id));
     app.get("/interactions", async ({ elder }) => {
       const since = twDateTime(addDays(twDate(ctx.clock.now()), -13), "00:00");
       const summaryOk = await hasConsent(ctx, elder.id, "chat_summary");
@@ -336,6 +355,18 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
     });
 
     /* ---------- 隱私 ---------- */
+    /* ---------- 去識別化匯出 ---------- */
+    app.get<{ Params: { dataset: string } }>("/export/:dataset", async (req, reply) => {
+      const dataset = z.enum(Object.keys(EXPORT_DATASETS) as [ExportDataset, ...ExportDataset[]]).parse(req.params.dataset.replace(/\.csv$/, ""));
+      const csv = await exportCsv(ctx, req.elder.id, dataset);
+      await audit(ctx, req.elder.id, req.actor.name, "匯出", `去識別化資料：${EXPORT_DATASETS[dataset]}`);
+      return reply
+        .header("content-type", "text/csv; charset=utf-8")
+        .header("content-disposition", `attachment; filename="${exportFileName(dataset, ctx.clock.now())}"`)
+        .header("cache-control", "no-store")
+        .send(csv);
+    });
+
     app.get("/privacy", async ({ elder, actor }) => ({
       guardian: actor.guardian,
       consents: await Promise.all(CONSENT_SCOPES.map(async (scope) => {

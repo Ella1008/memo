@@ -64,7 +64,7 @@ test("家屬後台：WCAG 檢查與手機寬度", async ({ page }) => {
   await reset(page, "12:30");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["", "/elder", "/care", "/calendar", "/activities", "/care-records", "/places", "/materials", "/trips", "/notifications", "/reports", "/interactions", "/privacy"]) {
+    for (const path of ["", "/elder", "/care", "/calendar", "/activities", "/care-records", "/places", "/materials", "/trips", "/notifications", "/reports", "/interactions", "/cognition", "/privacy"]) {
       await page.goto(`/family${path}`);
       await expect(page.locator("main h1")).toBeVisible();
       await page.waitForTimeout(300);

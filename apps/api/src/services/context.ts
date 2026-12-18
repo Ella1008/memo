@@ -3,6 +3,7 @@ import { ClaudeAi } from "../adapters/ai-claude.ts";
 import { GeminiAi } from "../adapters/ai-gemini.ts";
 import { MockAi } from "../adapters/ai-mock.ts";
 import type { AiProvider } from "../adapters/ai.ts";
+import { WhisperAsr, type Asr } from "../adapters/asr.ts";
 import { GoogleMaps } from "../adapters/maps-google.ts";
 import { MockMaps } from "../adapters/maps-mock.ts";
 import type { MapsProvider } from "../adapters/maps.ts";
@@ -23,6 +24,8 @@ export interface Ctx {
   ai: AiProvider;
   /** 主要 AI 失敗時的規則版備援 */
   aiFallback: AiProvider;
+  /** null 代表用瀏覽器內建辨識，後端不經手錄音 */
+  asr: Asr | null;
   mapsProvider: MapsProvider;
   notify: NotifyAdapters;
   storage: Storage;
@@ -37,6 +40,7 @@ export function createCtx(env: Env, db: Db, log: Ctx["log"]): Ctx {
     bus: new Bus(),
     ai: createAi(env, log),
     aiFallback: new MockAi(),
+    asr: env.ASR_PROVIDER === "whisper" ? new WhisperAsr(env.OPENAI_API_KEY!, env.WHISPER_MODEL, env.WHISPER_BASE_URL) : null,
     mapsProvider: env.MAPS_PROVIDER === "google" ? new GoogleMaps(env.GOOGLE_MAPS_SERVER_KEY!) : new MockMaps(),
     notify: createNotify(env),
     storage: createStorage(env),

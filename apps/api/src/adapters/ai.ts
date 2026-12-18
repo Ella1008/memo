@@ -20,6 +20,19 @@ export interface MaterialFacts {
   people: string;
   story: string;
 }
+/** 要加標籤的照片，以及家屬寫的說明（只當參考） */
+export interface PhotoInput {
+  bytes: Buffer;
+  mime: string;
+  title: string;
+  place: string;
+  category: string;
+}
+export interface PhotoTags {
+  tags: string[];
+  /** 看起來的年代，例如 1960；看不出來是 null */
+  decade: number | null;
+}
 export type MoodKey = "great" | "good" | "okay" | "sad" | "upset";
 export const ACTIVITIES = {
   chat: "陪我聊天", memory: "回憶時光", songs: "聽聽老歌", family: "我的家人",
@@ -33,6 +46,9 @@ export interface AiProvider {
   mood(elder: ElderContext, mood: MoodKey, note: string): Promise<{ reply: string; activity: ActivityKey }>;
   memoryQuestion(elder: ElderContext, m: MaterialFacts, asked: string[]): Promise<string>;
   destination(text: string, candidates: Candidate[]): Promise<DestinationResult>;
+  /** 依當天紀錄寫給家屬看的兩三句摘要；records 是一行一筆的事實 */
+  dailySummary(elder: ElderContext, records: string[]): Promise<string>;
+  tagPhoto(photo: PhotoInput): Promise<PhotoTags>;
 }
 
 export interface RawDestination {

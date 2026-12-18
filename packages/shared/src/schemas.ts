@@ -16,6 +16,7 @@ export const CONSENT_SCOPES = ["chat_summary", "live_location", "photo_share"] a
 export const SOS_KINDS = ["unwell", "fall", "need_family", "call_119", "lost", "share_location"] as const;
 export const CHANNELS = ["inapp", "sms", "line", "email"] as const;
 export const LANGUAGES = ["國語", "台語", "客語"] as const;
+export type Language = (typeof LANGUAGES)[number];
 /** 活動分類：醫療、認知、懷舊、肢體、社交、家庭、生活、節慶 */
 export const ACTIVITY_CATEGORIES = ["medical", "cognitive", "nostalgia", "physical", "social", "family", "life", "festival"] as const;
 /** 活動紀錄狀態。pending 是「尚未開始」 */
@@ -168,7 +169,8 @@ export type SongInput = z.infer<typeof SongInput>;
 
 /* ---------- 長者端動作 ---------- */
 export const ChatStart = z.object({ language: z.enum(LANGUAGES) });
-export const ChatMessage = z.object({ text: required(500) });
+/** speechMs：這句話說了多久（毫秒），量得到時才送，用來算語速 */
+export const ChatMessage = z.object({ text: required(500), speechMs: z.number().int().min(0).max(120_000).optional() });
 export const MoodInput = z.object({ mood: z.enum(MOODS), note: text(300).default("") });
 export const HealthReportInput = z.object({ activity: text(300), feeling: text(300), photoId: id.nullable() });
 export const SosInput = z.object({

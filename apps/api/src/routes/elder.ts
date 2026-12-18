@@ -1,14 +1,17 @@
 import {
-  ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LatLngOnly, MoodInput, RespondInput, SosInput,
+  ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LANGUAGES, LatLngOnly, MoodInput, RespondInput, SosInput,
   placeMapUrl, spokenTime, TripCreate, TripFinish, TripPosition, TripStart, twDate, twDateTime,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import {
   activityLogs, calendarEvents, deviceStatus, familyMembers, healthReports, interactionLogs, materials, moodLogs, occurrences, photoRecords, places, playlists, songs, visitInfos,
 } from "../db/schema.ts";
 import { ACTIVITIES } from "../adapters/ai.ts";
+import { MAX_AUDIO_BYTES } from "../adapters/asr.ts";
 import { sessionOf } from "../services/auth.ts";
+import { recommendationsFor } from "../services/recommend.ts";
 import { elderContext, endChat, sendChat, startChat } from "../services/chat.ts";
 import { latestConsent, setConsent } from "../services/consent.ts";
 import { withAi, type Ctx } from "../services/context.ts";
@@ -121,7 +124,7 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
     /* ---------- 聊天 ---------- */
     app.post("/chats", async (req) => startChat(ctx, req.elder, ChatStart.parse(req.body).language));
     app.post<WithId>("/chats/:id/messages", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) =>
-      sendChat(ctx, req.elder, req.params.id, ChatMessage.parse(req.body).text),
+      ((b) => sendChat(ctx, req.elder, req.params.id, b.text, b.speechMs))(ChatMessage.parse(req.body)),
     );
     app.post<WithId>("/chats/:id/end", async (req) => endChat(ctx, req.elder, req.params.id));
 
@@ -137,6 +140,8 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
     });
 
     /* ---------- 老歌 ---------- */
+    /** 依出生年代推薦的歌與照片 */
+    app.get("/recommendations", async ({ elder }) => recommendationsFor(ctx, elder));
     app.get("/songs", async ({ elder }) => ({
       songs: await db.select().from(songs).where(eq(songs.elderId, elder.id)).orderBy(asc(songs.decade), asc(songs.title)),
       playlists: await db.select().from(playlists).where(eq(playlists.elderId, elder.id)),
@@ -175,6 +180,22 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
       await removeFile(ctx, p.fileId);
       ctx.bus.changed(req.elder.id, "photos");
       return { ok: true };
+    });
+    /** 把一句錄音轉成文字。錄音不落地，轉完就丟 */
+    app.post<{ Querystring: { language?: string } }>("/transcribe", { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } }, async (req) => {
+      if (!ctx.asr) throw new AppError(409, "這台主機沒有開語音轉文字服務", "asr_off");
+      const language = z.enum(LANGUAGES).catch("國語").parse(req.query.language);
+      const part = await req.file();
+      if (!part) throw new AppError(400, "沒有收到錄音");
+      const audio = await part.toBuffer();
+      if (audio.length > MAX_AUDIO_BYTES) throw new AppError(413, "錄音太長了");
+      if (!/^audio\/|^video\/webm/.test(part.mimetype)) throw new AppError(400, "這不是錄音檔");
+      try {
+        return { text: await ctx.asr.transcribe(audio, part.mimetype, language) };
+      } catch (err) {
+        ctx.log.warn({ err }, "語音轉文字失敗");
+        throw new AppError(502, "現在聽不清楚，再說一次好嗎？", "asr_failed");
+      }
     });
     app.post("/photos", async (req) => {
       const part = await req.file();

@@ -3,7 +3,7 @@ import { CircleStop, Keyboard, Pause, Play, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, message } from "../lib/api.ts";
-import { listen, overlayActive, say, stopPageVoice, voice, voiceFree } from "../lib/voice.ts";
+import { lastSpeechMs, listen, overlayActive, say, setListenLanguage, stopPageVoice, voice, voiceFree } from "../lib/voice.ts";
 import { useMe } from "./hooks.ts";
 import { MemoFace, VoiceState } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
@@ -29,13 +29,13 @@ export function ChatPage() {
   const live = useRef({ id: "", paused: false, run: 0 });
   const first = useRef(params.get("say"));
 
-  const send = async (text: string) => {
+  const send = async (text: string, speechMs?: number) => {
     const { id } = live.current;
     setMine(text);
     setThinking(true);
     setError("");
     try {
-      const r = await api<Reply>(`/elder/chats/${id}/messages`, { body: { text } });
+      const r = await api<Reply>(`/elder/chats/${id}/messages`, { body: { text, speechMs } });
       if (live.current.id !== id) return;
       setThinking(false);
       setMemo(r.say);
@@ -56,12 +56,13 @@ export function ChatPage() {
       if (overlayActive()) await voiceFree();
       const t = await listen("page", 25_000);
       if (!active()) return;
-      if (t) await send(t);
+      if (t) await send(t, lastSpeechMs());
       else if (voice.get().mic !== "ok") return setTyping(true);
       else await new Promise((r) => setTimeout(r, 400));
     }
   };
   const start = async (language: Language) => {
+    setListenLanguage(language);
     setEnded(null);
     setMine("");
     setHelp(false);

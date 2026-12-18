@@ -1,13 +1,15 @@
 import type { Candidate } from "@memo/shared";
 import { z } from "zod";
-import { resolveAiDestination, type AiProvider, type ElderContext, type MaterialFacts, type MoodKey, type Turn } from "./ai.ts";
+import { resolveAiDestination, type AiProvider, type ElderContext, type MaterialFacts, type MoodKey, type PhotoInput, type Turn } from "./ai.ts";
 import {
   companionSystem, DESTINATION_SYSTEM, destinationUser, DestinationOut, languageNote, memoryQuestionUser, moodUser, MoodOut, summarizeSystem, summarizeUser,
+  cleanTags, dailySummarySystem, dailySummaryUser, TAG_SYSTEM, tagUser, TagOut,
 } from "./ai-prompts.ts";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
-interface Content { role: "user" | "model"; parts: { text: string }[] }
+type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+interface Content { role: "user" | "model"; parts: Part[] }
 interface GenerateResponse {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
@@ -126,5 +128,12 @@ export class GeminiAi implements AiProvider {
   async destination(text: string, candidates: Candidate[]) {
     const raw = await this.#json(DestinationOut, DESTINATION_SYSTEM, [{ role: "user", parts: [{ text: destinationUser(text, candidates) }] }]);
     return resolveAiDestination(raw, candidates);
+  }
+  dailySummary(elder: ElderContext, records: string[]) {
+    return this.#say(dailySummarySystem(elder), [{ role: "user", parts: [{ text: dailySummaryUser(records) }] }]);
+  }
+  async tagPhoto(p: PhotoInput) {
+    const raw = await this.#json(TagOut, TAG_SYSTEM, [{ role: "user", parts: [{ inlineData: { mimeType: p.mime, data: p.bytes.toString("base64") } }, { text: tagUser(p) }] }]);
+    return cleanTags(raw);
   }
 }

@@ -33,7 +33,7 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     .onConflictDoNothing();
 
   for (const t of [
-    s.chatSummaries, s.chats, s.locationPoints, s.tripLogs, s.trips, s.routePlans, s.activityLogs, s.calendarEvents, s.careRecords, s.places, s.healthReports, s.photoRecords, s.materials,
+    s.chatMetrics, s.chatSummaries, s.chats, s.locationPoints, s.tripLogs, s.trips, s.routePlans, s.activityLogs, s.calendarEvents, s.careRecords, s.places, s.healthReports, s.photoRecords, s.materials,
     s.playlists, s.songs, s.files, s.reminders, s.occurrences, s.medicationLogs, s.mealLogs, s.moodLogs, s.sosEvents, s.notifications, s.deviceStatus,
     s.deviceLogs, s.dailyReports, s.consentRecords, s.auditLogs, s.interactionLogs, s.familyMembers,
   ]) {
@@ -119,6 +119,25 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
     await photo("demo-photo-festival-temple-snacks", "festival-temple-snacks.jpg", { title: "過年逛廟口小吃街", category: "festival", place: "廟前的街上，有燒仙草、花生湯、年糕", people: "一家人和逛街的人" }),
     await photo("demo-photo-festival-shopping", "festival-new-year-shopping.jpg", { title: "熱鬧的年貨大街", category: "festival", place: "通往廟口的街上", people: "辦年貨的人" }),
   ]);
+
+  // 示範照片先用說明文字的關鍵字加標籤（不推測年代、不呼叫 AI）；家屬可在後台按「用 AI 看照片加標籤」
+  for (const m of await db.select().from(s.materials).where(eq(s.materials.elderId, elderId))) {
+    if (m.media !== "photo") continue;
+    const { tags } = await ctx.aiFallback.tagPhoto({ bytes: Buffer.alloc(0), mime: "", title: m.title, place: m.place, category: m.category });
+    await db.update(s.materials).set({ tags, tagSource: "rule" }).where(eq(s.materials.id, m.id));
+  }
+
+  // 認知趨勢圖的示範數字（虛構）：過去 12 週，每週聊 3 次，數字有小幅起伏
+  await db.insert(s.chatMetrics).values(Array.from({ length: 36 }, (_, i) => {
+    const week = Math.floor(i / 3), wobble = ((i * 37) % 7) / 7 - 0.5;
+    const utterances = 14 + ((i * 5) % 6);
+    const avg = 9.5 - week * 0.12 + wobble * 0.8;
+    return {
+      elderId, date: addDays(today, -(77 - week * 7 - (i % 3) * 2)), utterances, chars: Math.round(utterances * avg),
+      richness: 0.78 - week * 0.004 + wobble * 0.03, repeatRatio: Math.max(0, 0.06 + week * 0.006 + wobble * 0.03),
+      charsPerMinute: 150 - week * 1.5 + wobble * 10, createdAt: now,
+    };
+  }));
 
   // 排程器每秒會寫電量，重設途中它可能已經先寫回一筆，所以用 upsert
   const device = { elderId, battery: 86, dock: "undocked" as const, updatedAt: now };

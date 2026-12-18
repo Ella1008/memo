@@ -182,10 +182,10 @@ describe("行事曆 API", () => {
 });
 
 describe("提醒", () => {
-  it("回診前一天 19:00、當天 08:30 提醒，當天說的話照規格", async () => {
+  it("回診前一天 19:00、看診前 2 小時（08:00）提醒，當天說的話照規格", async () => {
     await h.at("2027-01-13", "19:00");
     expect(await h.current()).toMatchObject({ kind: "visit", speech: expect.stringMatching(/明天早上10點要去臺北醫學大學附設醫院看神經內科。記得帶健保卡、目前用藥清單、日常照護紀錄本、手機/) });
-    await h.at("2027-01-14", "08:30");
+    await h.at("2027-01-14", "08:00");
     const o = await h.current();
     expect(o).toMatchObject({ kind: "visit", speech: expect.stringContaining(SPEECH_VISIT) });
     expect(o.lines).toContainEqual({ label: "要帶", value: "健保卡、目前用藥清單、日常照護紀錄本、手機" });

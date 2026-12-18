@@ -4,7 +4,7 @@ import {
 import { and, asc, eq, gte, inArray, isNotNull, lt, lte } from "drizzle-orm";
 import { MockRobot } from "../adapters/robot.ts";
 import {
-  activityLogs, calendarEvents, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, places,
+  activityLogs, calendarEvents, chatMetrics, chats, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, places,
   reminders, routePlans, sessions, systemState, visitInfos,
 } from "../db/schema.ts";
 import { DEMO } from "../db/seed.ts";
@@ -19,11 +19,12 @@ import { activeTrip, closeStaleTrips, deleteLocations } from "./trips.ts";
 
 const GRACE = 15 * MINUTE;
 export const VISIT_EVE_TIME = "19:00";
-/** 回診當天的提醒；看診太早時改在看診前一小時 */
-export const VISIT_DAY_TIME = "08:30";
+/** 回診當天在看診前幾小時提醒（前一天晚上另外提醒一次） */
+export const VISIT_HOURS_BEFORE = [2, 1] as const;
 export const BRIEF_TIME = "07:02";
 export const REPORT_TIME = "20:00";
-const SOON = 5 * MINUTE;
+/** 資料保存期限（天）。聊天原文在每段聊天結束時就已刪除，這裡刪的是聊天紀錄與聊天重點 */
+export const RETENTION_DAYS = { chats: 30, reports: 90, chatMetrics: 365 } as const;
 const LOW_BATTERY = 20;
 
 /** until：過了這個時間就不再補播；要回應的提醒會記成錯過並通知照護者 */
@@ -97,10 +98,10 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
       const tail = `${bring ? `記得帶${bring}。` : ""}聽到了，請跟我說「知道了」。`;
       const hospital = v.hospital.replace(/（.*?）|\(.*?\)/g, "");
       out.push(visit("eve", twDateTime(addDays(e.date, -1), VISIT_EVE_TIME), `${nick}，明天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
-      const day = twDateTime(e.date, VISIT_DAY_TIME);
-      const morning = day < after(at, -60 * MINUTE) ? day : after(at, -60 * MINUTE);
-      if (morning < after(at, -SOON)) out.push(visit("day", morning, e.speech ? `${e.speech}聽到了，請跟我說「知道了」。` : `${nick}，今天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
-      out.push(visit("soon", after(at, -SOON), `${nick}，再5分鐘就要看診了。${where ? `在${where}。` : ""}`, !onTheWay));
+      const [first, last] = VISIT_HOURS_BEFORE;
+      out.push(visit(`${first}h`, after(at, -first * 60 * MINUTE), e.speech ? `${e.speech}聽到了，請跟我說「知道了」。` : `${nick}，今天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
+      // 已經在路上就不必再回應，畫面照樣提醒
+      out.push(visit(`${last}h`, after(at, -last * 60 * MINUTE), `${nick}，再一個小時就要看診了，${t}在${hospital}${where ? `，${where}` : ""}。${onTheWay ? "" : tail}`, !onTheWay));
     } else {
       const lead = e.remindMinutes * MINUTE;
       out.push({
@@ -251,7 +252,18 @@ async function nightlyCleanup(ctx: Ctx) {
   await ctx.db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   await ctx.db.delete(mapsCache).where(lt(mapsCache.expiresAt, now));
   await ctx.db.delete(routePlans).where(lt(routePlans.date, addDays(today, -30)));
+  await deleteExpired(ctx, now);
   await refreshGeocodes(ctx);
+}
+
+/** 依 RETENTION_DAYS 刪除過期資料。聊天重點跟著聊天紀錄一起刪（外鍵 cascade） */
+export async function deleteExpired(ctx: Ctx, now: Date) {
+  const today = twDate(now);
+  const chatCut = twDateTime(addDays(today, -RETENTION_DAYS.chats), "00:00");
+  const gone = await ctx.db.delete(chats).where(lt(chats.startedAt, chatCut)).returning({ id: chats.id });
+  const reports = await ctx.db.delete(dailyReports).where(lt(dailyReports.date, addDays(today, -RETENTION_DAYS.reports))).returning({ id: dailyReports.id });
+  const metrics = await ctx.db.delete(chatMetrics).where(lt(chatMetrics.date, addDays(today, -RETENTION_DAYS.chatMetrics))).returning({ id: chatMetrics.id });
+  if (gone.length || reports.length || metrics.length) ctx.log.info({ chats: gone.length, reports: reports.length, metrics: metrics.length }, "已刪除超過保存期限的資料");
 }
 
 /** Google 條款只允許暫存經緯度 30 天（placeId 不限），所以到期前重新取得 */

@@ -1,10 +1,10 @@
 import { CATEGORY_LABEL, MATERIAL_CATEGORIES } from "@memo/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Baby, BookOpen, BriefcaseBusiness, Camera, Hourglass, Lamp, MoveHorizontal, Store, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Baby, BookOpen, BriefcaseBusiness, Camera, Hourglass, Lamp, MoveHorizontal, Sparkles, Store, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../lib/api.ts";
-import type { Material } from "../lib/types.ts";
+import type { Material, Recommendations } from "../lib/types.ts";
 import { listen, say, stopPageVoice } from "../lib/voice.ts";
 import { VoiceState } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
@@ -12,10 +12,14 @@ import { Page } from "./Shell.tsx";
 const ICON = { childhood: Baby, school: BookOpen, work: BriefcaseBusiness, family: Users, hometown: Store, festival: Lamp };
 const TONE = { childhood: "ochre", school: "blue", work: "brown", family: "rose", hometown: "green", festival: "plum" };
 export const useMaterials = () => useQuery({ queryKey: ["materials"], queryFn: () => api<Material[]>("/elder/materials") });
+const useRecommendations = () => useQuery({ queryKey: ["recommendations", "materials"], queryFn: () => api<Recommendations>("/elder/recommendations") });
+/** 依出生年代推薦的照片，放在 /elder/memory/recommended */
+const RECOMMENDED = "recommended";
 
 export function MemoryPage() {
   const { data } = useMaterials();
   const tunnels = data?.filter((m) => m.pairedNowId && data.some((x) => x.id === m.pairedNowId)) ?? [];
+  const rec = useRecommendations();
   return (
     <Page title="回憶時光" className="memory">
       <div className="memory-grid">
@@ -26,6 +30,7 @@ export function MemoryPage() {
         })}
       </div>
       <div className="memory-entries">
+        {!!rec.data?.photos.length && <Link to={RECOMMENDED} className="tunnel-entry"><Sparkles aria-hidden /><span><b>為您推薦的照片</b>您年輕時候那個年代的回憶</span></Link>}
         <Link to="/elder/album" className="tunnel-entry album-entry"><Camera aria-hidden /><span><b>我的相簿</b>米莫幫您拍的照片</span></Link>
         {tunnels.length > 0 && <Link to="tunnel" className="tunnel-entry"><Hourglass aria-hidden /><span><b>時光隧道</b>看看同一個地方，以前和現在</span></Link>}
       </div>
@@ -84,17 +89,20 @@ const facts = (m: Material) => [m.era, m.place, m.people].filter(Boolean).join("
 export function MemoryCategory() {
   const { category = "" } = useParams();
   const { data } = useMaterials();
-  const list = data?.filter((m) => m.category === category) ?? [];
+  const rec = useRecommendations();
+  const recommended = category === RECOMMENDED;
+  const reasons = new Map(rec.data?.photos.map((r) => [r.id, r.reason]));
+  const list = recommended ? (rec.data?.photos ?? []).flatMap((r) => data?.filter((m) => m.id === r.id) ?? []) : data?.filter((m) => m.category === category) ?? [];
   const [i, setI] = useState(0);
   const m = list[Math.min(i, list.length - 1)];
-  const title = CATEGORY_LABEL[category as keyof typeof CATEGORY_LABEL] ?? "回憶時光";
+  const title = recommended ? "為您推薦的照片" : CATEGORY_LABEL[category as keyof typeof CATEGORY_LABEL] ?? "回憶時光";
   if (!m) return <Page title={title} side={<BackToMemory />}><p className="empty">{data ? "這裡還沒有照片。可以請家人放一些進來。" : "我在找照片…"}</p></Page>;
   return (
     <Page title={title} side={<BackToMemory />} className="viewer">
       <figure>
         {m.media === "photo" ? <img src={`/api/files/${m.fileId}`} alt={m.title} /> : m.media === "video" ? <video src={`/api/files/${m.fileId}`} controls /> : <audio src={`/api/files/${m.fileId}`} controls />}
         {/AI生成/.test(m.source) && <span className="ai-tag">AI生成・懷舊情境示意圖</span>}
-        <figcaption><b>{m.title}</b><span>{facts(m)}</span>{m.source && <small>來源：{m.source}</small>}</figcaption>
+        <figcaption><b>{m.title}</b><span>{facts(m)}</span>{recommended && reasons.get(m.id) && <span>{reasons.get(m.id)}</span>}{m.source && <small>來源：{m.source}</small>}</figcaption>
       </figure>
       <div className="viewer-side">
         <Question material={m} />

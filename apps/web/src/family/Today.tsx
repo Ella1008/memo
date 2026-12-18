@@ -92,7 +92,26 @@ export function TripsPage() {
   );
 }
 
-interface Report { date: string; sections: { title: string; items: string[] }[]; text: string; createdAt: string; preview: boolean }
+interface Overview { text: string; provider: "claude" | "gemini" | "mock"; status: string[]; did: string[]; attention: string[] }
+interface Report { date: string; sections: { title: string; items: string[] }[]; overview: Overview | null; text: string; createdAt: string; preview: boolean }
+
+/** 每日報告最上面：一段短文，加上「要留意」「今天狀況」「做了什麼」三欄 */
+function DayOverview({ o }: { o: Overview }) {
+  const col = (title: string, items: string[], empty: string, warn = false) => (
+    <div><h3>{title}</h3>{items.length ? <ul>{items.map((i) => <li key={i} className={warn ? "attention" : ""}>{i}</li>)}</ul> : <p className="muted">{empty}</p>}</div>
+  );
+  return (
+    <section className="overview" aria-label="今日摘要">
+      <h3>今日摘要 <Simulated on={o.provider === "mock"} label="規則整理" /></h3>
+      <p className="overview-text">{o.text}</p>
+      <div className="overview-cols">
+        {col("要留意", o.attention, "沒有需要特別留意的事", true)}
+        {col("今天狀況", o.status, "沒有心情或健康紀錄")}
+        {col("做了什麼", o.did, "沒有活動紀錄")}
+      </div>
+    </section>
+  );
+}
 export function ReportsPage() {
   const today = twDate(useNow(60_000));
   const [date, setDate] = useState(today);
@@ -114,7 +133,8 @@ export function ReportsPage() {
         <button disabled={!data} onClick={() => void send("line")}>傳 LINE <Simulated on={config?.providers.line === "mock"} /></button><button disabled={!data} onClick={() => void send("email")}>寄 Email <Simulated on={config?.providers.email === "mock"} /></button></div>
       {note && <p role="status" className="callout">{note}</p>}
       {error && <p className="error" role="alert">{message(error)}</p>}
-      {data && <article className="report"><header><h2>{longDate(data.date)}</h2><p>{data.preview ? "今天還沒結束，以下是到目前為止的紀錄。正式報告晚上 8 點產生。" : `${when(data.createdAt)} 產生`}</p></header>
+      {data && <article className="report"><header><h2>{longDate(data.date)}</h2><p>{data.preview ? "今天還沒結束，以下是到目前為止的紀錄。正式報告晚上 8 點產生，摘要會由 AI 依紀錄重寫。" : `${when(data.createdAt)} 產生`}</p></header>
+        {data.overview && <DayOverview o={data.overview} />}
         <dl>{data.sections.map((s) => <div key={s.title}><dt>{s.title}</dt><dd>{s.items.map((i, n) => <p key={n} className={/未回應|不確定|迷路/.test(i) ? "attention" : i === "沒有紀錄" ? "muted" : ""}>{i}</p>)}</dd></div>)}</dl></article>}
     </>
   );

@@ -39,6 +39,13 @@ const Env = z
     /** 主要模型忙碌或超過額度時改用。設成空字串就不用備援模型 */
     GEMINI_FALLBACK_MODEL: z.string().default("gemini-3.1-flash-lite"),
 
+    /** 語音轉文字：browser 用瀏覽器內建（只有國語），whisper 由後端送 OpenAI Whisper 或相容服務 */
+    ASR_PROVIDER: z.enum(["browser", "whisper"]).default("browser"),
+    OPENAI_API_KEY: opt,
+    WHISPER_MODEL: z.string().default("whisper-1"),
+    /** 自架相容服務（例如 faster-whisper-server）時改這裡 */
+    WHISPER_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+
     MAPS_PROVIDER: z.enum(["mock", "google"]).default("mock"),
     GOOGLE_MAPS_SERVER_KEY: opt,
     GOOGLE_MAPS_BROWSER_KEY: opt,
@@ -68,6 +75,7 @@ const Env = z
       if (when) for (const k of keys) if (!e[k]) ctx.addIssue({ code: "custom", path: [k], message: "必須設定" });
     };
     need(e.AI_PROVIDER === "gemini", ["GEMINI_API_KEY"]);
+    need(e.ASR_PROVIDER === "whisper", ["OPENAI_API_KEY"]);
     need(e.MAPS_PROVIDER === "google", ["GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY"]);
     need(e.SMS_PROVIDER === "twilio", ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"]);
     need(e.LINE_PROVIDER === "line", ["LINE_CHANNEL_ACCESS_TOKEN"]);

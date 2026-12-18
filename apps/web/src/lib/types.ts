@@ -10,7 +10,9 @@ export type AskResult =
   | { status: "not_found" | "not_navigation"; say: string };
 export interface PlaceButton { id: string; name: string; type: PlaceType; mode: TravelMode; address: string; mapUrl: string }
 export interface Contact { id: string; name: string; relation: string; phone: string; isCaregiver: boolean }
-export interface Material { id: string; fileId: string; media: "photo" | "video" | "audio"; title: string; category: string; era: string; place: string; people: string; source: string; story: string; pairedNowId: string | null }
+export interface Material { id: string; fileId: string; media: "photo" | "video" | "audio"; title: string; category: string; era: string; place: string; people: string; source: string; story: string; pairedNowId: string | null; tags: string[]; eraGuess: number | null; tagSource: "" | "ai" | "rule" }
+/** 依出生年代（10 到 30 歲的回憶高峰）推薦的歌與照片 */
+export interface Recommendations { decades: number[]; ages: string; songs: { id: string; title: string; artist: string; decade: number; reason: string }[]; photos: { id: string; reason: string }[] }
 export interface Song { id: string; title: string; artist: string; language: string; decade: number; category: string; favorite: boolean; fileId: string | null; playCount: number }
 export interface Visit { hospital: string; department: string; room: string; doctor: string; bring: string[] }
 export interface ActivityRecord {

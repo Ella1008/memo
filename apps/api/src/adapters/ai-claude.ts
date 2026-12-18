@@ -1,9 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Candidate } from "@memo/shared";
-import { resolveAiDestination, type AiProvider, type ElderContext, type MaterialFacts, type MoodKey, type Turn } from "./ai.ts";
+import { resolveAiDestination, type AiProvider, type ElderContext, type MaterialFacts, type MoodKey, type PhotoInput, type Turn } from "./ai.ts";
 import {
   companionSystem, DESTINATION_SYSTEM, destinationUser, DestinationOut, languageNote, memoryQuestionUser, moodUser, MoodOut, summarizeSystem, summarizeUser,
+  cleanTags, dailySummarySystem, dailySummaryUser, TAG_SYSTEM, tagUser, TagOut,
 } from "./ai-prompts.ts";
 
 export class ClaudeAi implements AiProvider {
@@ -65,5 +66,19 @@ export class ClaudeAi implements AiProvider {
     });
     if (!r.parsed_output) throw new Error("Claude 目的地解析格式不符");
     return resolveAiDestination(r.parsed_output, candidates);
+  }
+  dailySummary(elder: ElderContext, records: string[]) {
+    return this.#say([{ type: "text", text: dailySummarySystem(elder) }], [{ role: "user", content: dailySummaryUser(records) }]);
+  }
+  async tagPhoto(p: PhotoInput) {
+    const mime = p.mime as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+    const r = await this.#client.beta.messages.parse({
+      ...this.#base(),
+      system: TAG_SYSTEM,
+      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mime, data: p.bytes.toString("base64") } }, { type: "text", text: tagUser(p) }] }],
+      output_config: { effort: "low", format: betaZodOutputFormat(TagOut) },
+    });
+    if (!r.parsed_output) throw new Error("Claude 標籤格式不符");
+    return cleanTags(r.parsed_output);
   }
 }
