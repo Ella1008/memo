@@ -7,7 +7,7 @@ import { say, stopPageVoice } from "../lib/voice.ts";
 import { METRICS, TrendChart, type Key, type Trend } from "../ui/TrendChart.tsx";
 import { Page } from "./Shell.tsx";
 
-interface Summary { text: string; status: string[]; did: string[]; attention: string[] }
+interface Summary { chats: string[] | null; text: string; status: string[]; did: string[]; attention: string[] }
 
 /** 今日摘要：到現在為止的紀錄，和家人在後台看到的是同一份 */
 export function TodaySummaryPage() {
@@ -26,6 +26,7 @@ export function TodaySummaryPage() {
             {col("今天狀況", data.status, "還沒有說心情或身體怎麼樣")}
             {col("要留意", data.attention, "沒有要特別留意的事")}
           </div>
+          <div className="summary-chats">{col("聊天重點", data.chats ?? [], data.chats ? "今天還沒有聊天重點" : "您沒有同意寫聊天重點，所以這裡是空的。可以到「設定」打開。")}</div>
         </>
       )}
     </Page>

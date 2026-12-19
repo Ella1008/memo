@@ -23,7 +23,7 @@ import { removeFile, saveUpload } from "../services/files.ts";
 import { maps, mapsSpentToday, MapsUnavailable } from "../services/maps.ts";
 import { notifyFamily } from "../services/notifications.ts";
 import { tagMaterial } from "../services/recommend.ts";
-import { buildReport, composeReport, reportText } from "../services/report.ts";
+import { buildReport, chatPoints, composeReport, reportText } from "../services/report.ts";
 import { REPORT_TIME } from "../services/scheduler.ts";
 import { hashSecret } from "../services/security.ts";
 import { coords, homeOf, invalidatePlans } from "../services/travel.ts";
@@ -311,8 +311,10 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
     app.get("/sos", async ({ elder }) => db.select().from(sosEvents).where(eq(sosEvents.elderId, elder.id)).orderBy(desc(sosEvents.createdAt)).limit(30));
     const reportFor = async (elderId: string, date: string) =>
       (await db.select().from(dailyReports).where(and(eq(dailyReports.elderId, elderId), eq(dailyReports.date, date))))[0] ?? buildReport(ctx, elderId, date);
-    const reportView = (nickname: string, r: { date: string; sections: { title: string; items: string[] }[]; overview?: DayOverview | null; createdAt: Date }, preview: boolean) =>
-      ({ date: r.date, sections: r.sections, overview: r.overview ?? null, createdAt: r.createdAt, text: reportText(nickname, r), preview });
+    const reportView = async (elder: { id: string; nickname: string }, r: { date: string; sections: { title: string; items: string[] }[]; overview?: DayOverview | null; createdAt: Date }, preview: boolean) => {
+      const points = await chatPoints(ctx, elder.id, r.date);
+      return { date: r.date, sections: r.sections, overview: r.overview ?? null, chats: points, createdAt: r.createdAt, text: reportText(elder.nickname, r, points), preview };
+    };
     const reportDate = (raw: string) => {
       const date = DateStr.parse(raw);
       if (date > twDate(ctx.clock.now())) throw new AppError(400, "這一天還沒到");
@@ -323,19 +325,19 @@ export function familyRoutes(root: FastifyInstance, ctx: Ctx) {
       const now = ctx.clock.now();
       // 當天 20:00 前只顯示即時內容、不存檔，避免擋掉晚上的正式報告
       const early = date === twDate(now) && now < twDateTime(date, REPORT_TIME);
-      return reportView(elder.nickname, early ? await composeReport(ctx, elder.id, date) : await reportFor(elder.id, date), early);
+      return reportView(elder, early ? await composeReport(ctx, elder.id, date) : await reportFor(elder.id, date), early);
     });
     app.post<{ Params: { date: string } }>("/reports/:date/refresh", async ({ elder, params }) => {
       const date = reportDate(params.date);
       const now = ctx.clock.now();
       const early = date === twDate(now) && now < twDateTime(date, REPORT_TIME);
-      return reportView(elder.nickname, await (early ? composeReport : buildReport)(ctx, elder.id, date), early);
+      return reportView(elder, await (early ? composeReport : buildReport)(ctx, elder.id, date), early);
     });
     app.post<{ Params: { date: string }; Body: { channel?: string } }>("/reports/:date/send", async (req) => {
       const channel = z.enum(["email", "line"]).parse(req.body?.channel);
       const date = reportDate(req.params.date);
       const report = await composeReport(ctx, req.elder.id, date);
-      await notifyFamily(ctx, req.elder.id, { severity: "info", title: `${req.elder.nickname} ${date} 的報告`, body: reportText(req.elder.nickname, report), refType: "report", refId: date }, [channel]);
+      await notifyFamily(ctx, req.elder.id, { severity: "info", title: `${req.elder.nickname} ${date} 的報告`, body: reportText(req.elder.nickname, report, await chatPoints(ctx, req.elder.id, date)), refType: "report", refId: date }, [channel]);
       return { ok: true, simulated: ctx.notify[channel].simulated };
     });
     app.get("/cognition", async ({ elder }) => cognitionTrend(ctx, elder.id));

@@ -1,5 +1,5 @@
-import { MINUTE, spokenTime, twTime, type OccurrenceView } from "@memo/shared";
-import { and, asc, eq, lte } from "drizzle-orm";
+import { MINUTE, spokenTime, twDate, twDateTime, twTime, type OccurrenceView } from "@memo/shared";
+import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import { mealLogs, medicationLogs, occurrences } from "../db/schema.ts";
 import type { Ctx } from "./context.ts";
 import { notFound } from "./errors.ts";
@@ -8,6 +8,8 @@ import { notifyFamily } from "./notifications.ts";
 export const RESPONSE_TIMEOUT_MS = 90_000;
 const SNOOZE_MS = 10 * MINUTE;
 const MAX_SNOOZES = 3;
+/** 喝水一天提醒好幾次，漏一次不吵家人；連續這麼多次沒回應才通知 */
+export const WATER_MISSES = 3;
 
 type Row = typeof occurrences.$inferSelect;
 export interface NewOccurrence {
@@ -22,7 +24,7 @@ export interface NewOccurrence {
 }
 
 const PRIORITY: Record<OccurrenceView["kind"], number> = {
-  departure: 0, medication: 1, visit: 2, meal: 3, medication_prep: 4, other: 4, event_soon: 5, daily_brief: 6,
+  departure: 0, medication: 1, visit: 2, meal: 3, medication_prep: 4, other: 4, water: 5, event_soon: 5, daily_brief: 6,
 };
 
 export const toView = (r: Row): OccurrenceView => ({
@@ -100,6 +102,7 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
     const count = Number(r.dedupeKey.match(/#(\d+)$/)?.[1] ?? 0);
     if (!(await close(ctx, r, "later", transcript, via))) return { say: "" };
     await writeLog(ctx, r, "later");
+    if (r.kind === "water" && count >= 1) return { say: "好，想喝的時候再喝。" };
     if (count >= MAX_SNOOZES) {
       await warn(`${r.title}延後了很多次`, `已經延後 ${count + 1} 次，請幫忙確認。`);
       return { say: "好，我也跟家人說一聲，請他們幫忙看看。" };
@@ -114,6 +117,7 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
   if (intent === "unsure") {
     if (!(await close(ctx, r, "unsure", transcript, via))) return { say: "" };
     await writeLog(ctx, r, "unsure");
+    if (r.kind === "water") return { say: "好，現在不喝沒關係。口渴的時候記得喝一點。" };
     if (r.kind === "medication") {
       await warn(`不確定有沒有吃藥：${r.title}`, "長者不確定是否已經用藥，請幫忙確認，避免重複吃藥。");
       return { say: "沒關係。先不要再吃，我請家人幫您確認。" };
@@ -138,7 +142,19 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
   if (r.kind === "departure") return { say: "好，那我們準備出門。東西帶好，慢慢走。" };
   if (r.kind === "medication") return { say: "好，我記下來了。您好棒。" };
   if (r.kind === "meal") return { say: "好，吃飽最重要。" };
+  if (r.kind === "water") return { say: "好，有喝水真好。" };
   return { say: r.needsResponse ? "好，我知道了。" : "" };
+}
+
+/** 今天最近連續幾次喝水提醒沒有回應 */
+async function waterMisses(ctx: Ctx, elderId: string): Promise<number> {
+  const rows = await ctx.db
+    .select({ status: occurrences.status })
+    .from(occurrences)
+    .where(and(eq(occurrences.elderId, elderId), eq(occurrences.kind, "water"), gte(occurrences.firedAt, twDateTime(twDate(ctx.clock.now()), "00:00"))))
+    .orderBy(desc(occurrences.firedAt));
+  const i = rows.findIndex((r) => r.status !== "no_response");
+  return i < 0 ? rows.length : i;
 }
 
 /** 90 秒沒有回應：記成「未回應」並通知照護者 */
@@ -155,6 +171,11 @@ export async function expire(ctx: Ctx, elderId: string): Promise<void> {
     }
     if (!(await close(ctx, r, "no_response", "", "system"))) continue;
     await writeLog(ctx, r, "no_response");
+    if (r.kind === "water") {
+      const n = await waterMisses(ctx, elderId);
+      if (n % WATER_MISSES === 0) await notifyFamily(ctx, elderId, { severity: "warning", title: `喝水提醒連續 ${n} 次沒有回應`, body: "請打電話關心一下，也提醒長者喝水。", refType: "occurrence", refId: r.id });
+      continue;
+    }
     await notifyFamily(ctx, elderId, {
       severity: "warning", title: `未回應：${r.title}`,
       body: `${twTime(r.firedAt!)} 提醒後 90 秒沒有回應，請打電話或到場關心。`, refType: "occurrence", refId: r.id,

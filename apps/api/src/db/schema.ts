@@ -206,7 +206,7 @@ export const visitInfos = pgTable("visit_infos", {
 export const reminders = pgTable("reminders", {
   id: pk(),
   elderId: elderId(),
-  kind: text("kind").$type<"medication" | "meal" | "other">().notNull(),
+  kind: text("kind").$type<"medication" | "meal" | "water" | "other">().notNull(),
   title: text("title").notNull(),
   time: text("time").notNull(),
   weekdays: jsonb("weekdays").$type<number[]>().notNull(),
@@ -356,6 +356,10 @@ export const chats = pgTable("chats", {
   /** 有量到說話時間的句子：字數與毫秒，用來算語速 */
   speechChars: integer("speech_chars").notNull().default(0),
   speechMs: integer("speech_ms").notNull().default(0),
+  /** 聊天時聽到咳嗽幾次、長者說自己嗆到幾次、連續咳嗽問了沒回應幾次。只存次數，不存聲音 */
+  coughs: integer("coughs").notNull().default(0),
+  chokes: integer("chokes").notNull().default(0),
+  coughNoAnswer: integer("cough_no_answer").notNull().default(0),
   startedAt: ts("started_at").notNull(),
   lastActiveAt: ts("last_active_at").notNull(),
   endedAt: ts("ended_at"),

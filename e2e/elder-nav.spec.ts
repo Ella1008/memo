@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answerAll, elder, quiet, reset } from "./helpers.ts";
+import { answerAll, clock, elder, hear, quiet, reset } from "./helpers.ts";
 
 test("展示版重新打開要先登入，同一個分頁重新整理不用", async ({ context, page }) => {
   await context.addInitScript(() => localStorage.setItem("memo.speech", "silent"));
@@ -57,4 +57,48 @@ test("長者端看得到今日摘要與認知趨勢", async ({ context, page }) 
   await page.getByRole("button", { name: "語速" }).click();
   await page.getByRole("link", { name: "回首頁" }).click();
   await expect(page.locator(".home")).toBeVisible();
+});
+
+test("喝水提醒：跳出來、按喝了就收起，家屬後台看得到", async ({ context, page }) => {
+  await quiet(context);
+  await reset(page, "09:29", undefined, false);
+  await elder(page);
+  await clock(page, "09:30");
+  const box = page.getByTestId("occurrence");
+  await expect(box).toContainText("喝水");
+  await expect(box.getByRole("button", { name: "現在不想喝" })).toBeVisible();
+  await box.getByRole("button", { name: "喝了" }).click();
+  await expect(box).toBeHidden();
+  await page.goto("/family/care");
+  await expect(page.getByText("喝水", { exact: false }).first()).toBeVisible();
+  await expect(page.locator(".list li").filter({ hasText: "喝水" })).toHaveCount(5);
+});
+
+test("聊天時連續咳嗽：米莫問是不是嗆到，記進今日摘要；示範今日摘要看得到聊天重點", async ({ context, page }) => {
+  await quiet(context);
+  await reset(page, "08:50", undefined, false);
+  await elder(page);
+  await answerAll(page);
+  await page.request.post("/api/elder/consents", { data: { scope: "chat_summary", granted: true } });
+  await page.getByRole("link", { name: "陪我聊天" }).click();
+  await page.getByRole("button", { name: "國語" }).click();
+  await expect(page.locator(".voice-state.is-listening")).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.evaluate(() => window.dispatchEvent(new Event("memo:cough")));
+  await expect(page.getByText("是嗆到了嗎？", { exact: true })).toBeVisible();
+  await expect(page.locator(".caption-memo")).toContainText("一直咳");
+  await hear(page, "對，嗆到了");
+  await expect(page.locator(".caption-memo")).toContainText("坐直");
+  await expect(page.getByRole("link", { name: "好，找家人" })).toBeVisible();
+  await page.getByRole("button", { name: "聊完了" }).click();
+  await page.getByRole("link", { name: "回首頁" }).click();
+  await page.getByRole("link", { name: "今日摘要" }).click();
+  await expect(page.getByText("聊天時咳嗽約 3 次").last()).toBeVisible();
+  await expect(page.getByText("聊天時說自己嗆到 1 次").last()).toBeVisible();
+  await page.getByRole("button", { name: "示範工具" }).click();
+  await page.getByRole("button", { name: "示範今日摘要" }).click();
+  await expect(page.locator(".summary-chats")).toContainText("裁縫");
+  if (process.env.SHOTS) { await page.getByRole("button", { name: "收起示範工具" }).click(); await page.waitForTimeout(800); await page.screenshot({ path: process.env.SHOTS + "/sample.png" }); }
+  await page.goto("/family/reports");
+  await expect(page.locator(".overview")).toContainText("滷肉");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/sample-family.png" });
 });

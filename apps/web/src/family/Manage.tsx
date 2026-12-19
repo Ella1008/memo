@@ -1,7 +1,6 @@
 import {
   CATEGORY_LABEL, CHANNEL_LABEL, CHANNELS, CONSENT_LABEL, EXPORT_DATASETS, LANGUAGES, MATERIAL_CATEGORIES, WEEKDAYS,
-  type ElderProfileInput, type FamilyMemberInput, type MaterialInput, type ReminderInput, type SongInput,
-} from "@memo/shared";
+  type ElderProfileInput, type FamilyMemberInput, type MaterialInput, type ReminderInput, type SongInput, WATER_TIMES } from "@memo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, message } from "../lib/api.ts";
@@ -93,17 +92,25 @@ function MemberForm({ edit, onClose }: { edit: NonNullable<Editing<FamilyMemberI
 }
 
 /* ---------- 生活照護 ---------- */
-const KIND = { medication: "吃藥", meal: "用餐", other: "其他" } as const;
+const KIND = { medication: "吃藥", meal: "用餐", water: "喝水", other: "其他" } as const;
 export function CarePage() {
+  const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["reminder-rules", "reminders"], queryFn: () => api<(ReminderInput & { id: string })[]>("/family/reminders") });
   const [edit, setEdit] = useState<Editing<ReminderInput>>(null);
   const blank: ReminderInput = { kind: "medication", title: "", time: "08:00", weekdays: [0, 1, 2, 3, 4, 5, 6], detail: "", prepMinutes: 10, enabled: true };
   const clean = ({ kind, title, time, weekdays, detail, prepMinutes, enabled }: ReminderInput): ReminderInput => ({ kind, title, time, weekdays, detail, prepMinutes, enabled });
+  const missing = WATER_TIMES.filter((time) => !data?.some((r) => r.kind === "water" && r.time === time));
+  const addWater = useSubmit(async () => {
+    for (const time of missing) await api("/family/reminders", { body: { ...blank, kind: "water", title: "喝水", time, prepMinutes: 0 } });
+    await qc.invalidateQueries({ queryKey: ["reminder-rules"] });
+  });
   return (
     <>
       <h1>生活照護</h1>
       <p>時間到了，米莫會自己跳出來並念給長者聽。90 秒沒有回應就通知照護者。回診提醒請在「行事曆」新增，米莫會在前一天晚上 7 點，以及看診前 2 小時、前 1 小時提醒。</p>
-      <Section title="每天的提醒" action={<button className="primary" onClick={() => setEdit({ id: null, value: blank })}>新增提醒</button>}>
+      <Section title="每天的提醒" action={<span className="row">{data && !data.some((r) => r.kind === "water") && <button disabled={addWater.busy} onClick={() => void addWater.submit()}>加入每天 {WATER_TIMES.length} 次喝水提醒</button>}<button className="primary" onClick={() => setEdit({ id: null, value: blank })}>新增提醒</button></span>}>
+        <p className="muted">喝水提醒：連續 3 次沒有回應才通知家人。如果醫師要長者限制水分（例如心臟或腎臟疾病），請先問過醫師再設定次數。</p>
+        {addWater.error && <p className="error" role="alert">{addWater.error}</p>}
         <ul className="list">{data?.slice().sort((a, b) => a.time.localeCompare(b.time)).map((r) => <li key={r.id} className={r.enabled ? "" : "off"}><b>{r.time}</b><span>{r.title}<small>{[KIND[r.kind], r.weekdays.length === 7 ? "每天" : `週${[...r.weekdays].sort().map((d) => WEEKDAYS[d]).join("、")}`, r.detail, r.kind === "medication" && r.prepMinutes > 0 && `提早 ${r.prepMinutes} 分鐘備藥`, !r.enabled && "已停用"].filter(Boolean).join("　")}</small></span>
           <button className="link" onClick={() => setEdit({ id: r.id, value: clean(r) })}>編輯</button><ConfirmButton label="刪除" ask="要刪除這個提醒嗎？" onConfirm={del(`/family/reminders/${r.id}`)} /></li>)}</ul>
         {data?.length === 0 && <Empty>還沒有提醒。先新增三餐和吃藥的時間。</Empty>}
@@ -118,8 +125,8 @@ function ReminderForm({ edit, onClose }: { edit: NonNullable<Editing<ReminderInp
   const s = useSubmit(() => save("/family/reminders", { ...edit, value: v }), onClose);
   return (
     <Dialog title={edit.id ? "編輯提醒" : "新增提醒"} onClose={onClose}><form className="form-grid" onSubmit={(e) => void s.submit(e)}>
-      <Field label="類型"><select value={v.kind} onChange={(e) => set({ kind: e.target.value as ReminderInput["kind"] })}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-      <Field label="名稱" hint="米莫會說「該吃＿＿囉」"><input required value={v.title} placeholder="早上的藥" onChange={(e) => set({ title: e.target.value })} /></Field>
+      <Field label="類型"><select value={v.kind} onChange={(e) => { const kind = e.target.value as ReminderInput["kind"]; set({ kind, ...(kind === "water" && !v.title ? { title: "喝水" } : {}) }); }}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+      <Field label="名稱" hint={v.kind === "medication" || v.kind === "meal" ? "米莫會說「該吃＿＿囉」" : undefined}><input required value={v.title} placeholder="早上的藥" onChange={(e) => set({ title: e.target.value })} /></Field>
       <Field label="時間"><input type="time" required value={v.time} onChange={(e) => set({ time: e.target.value })} /></Field>
       {v.kind === "medication" && <Field label="提早幾分鐘提醒備藥" hint="填 0 就不提醒"><input type="number" min={0} max={120} value={v.prepMinutes} onChange={(e) => set({ prepMinutes: Number(e.target.value) })} /></Field>}
       <Field label="說明" hint="會念給長者聽，例如：血壓藥 1 顆，配溫開水"><input value={v.detail} onChange={(e) => set({ detail: e.target.value })} /></Field>

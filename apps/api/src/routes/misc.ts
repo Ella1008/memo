@@ -6,6 +6,7 @@ import { MockMaps } from "../adapters/maps-mock.ts";
 import { MockRobot } from "../adapters/robot.ts";
 import type { Audience } from "../bus.ts";
 import { files, photoRecords } from "../db/schema.ts";
+import { fillSampleDay } from "../db/sample-day.ts";
 import { DEMO } from "../db/seed.ts";
 import { sessionOf } from "../services/auth.ts";
 import { hasConsent } from "../services/consent.ts";
@@ -77,6 +78,11 @@ export function miscRoutes(app: FastifyInstance, ctx: Ctx, scheduler: Scheduler)
     if ("reset" in b) ctx.clock.reset();
     await scheduler.tick();
     return { now: ctx.clock.now().toISOString() };
+  });
+  app.post("/api/dev/sample-day", async (req) => {
+    await needLogin(req);
+    await fillSampleDay(ctx);
+    return { ok: true };
   });
   app.post("/api/dev/battery", async (req) => {
     await needLogin(req);

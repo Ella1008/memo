@@ -1,8 +1,9 @@
-import { LANGUAGES } from "@memo/shared";
+import { LANGUAGES, parseChoke } from "@memo/shared";
 import { CircleStop, Keyboard, Pause, Play, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, message } from "../lib/api.ts";
+import { coughEar, hearCoughs } from "../lib/cough.ts";
 import { lastSpeechMs, listen, overlayActive, say, setListenLanguage, stopPageVoice, voice, voiceFree } from "../lib/voice.ts";
 import { useMe } from "./hooks.ts";
 import { MemoFace, VoiceState } from "./MemoFace.tsx";
@@ -10,6 +11,10 @@ import { Page } from "./Shell.tsx";
 
 type Language = (typeof LANGUAGES)[number];
 interface Reply { say: string; provider: "claude" | "gemini" | "mock"; degraded: boolean; offerHelp: boolean }
+
+/** 20 秒內咳了 3 次，就問是不是嗆到；問過後隔 2 分鐘才會再問 */
+const CHOKE = { coughs: 3, within: 20_000, again: 120_000 };
+const CHOKE_QUESTION = "我聽到您一直咳，是嗆到了嗎？";
 
 export function ChatPage() {
   const me = useMe();
@@ -25,9 +30,50 @@ export function ChatPage() {
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const [choke, setChoke] = useState(false);
+  const ear = coughEar.use();
   // 迴圈用的狀態要即時讀到最新值
   const live = useRef({ id: "", paused: false, run: 0 });
   const first = useRef(params.get("say"));
+  const cough = useRef({ stop: () => {}, times: [] as number[], askedAt: -Infinity, asking: false });
+
+  const report = (body: { coughs?: number; choke?: "yes" | "no_answer" }) => {
+    const { id } = live.current;
+    if (id) void api(`/elder/chats/${id}/cough`, { body }).catch(() => {});
+  };
+  const onCough = () => {
+    const c = cough.current, t = performance.now();
+    report({ coughs: 1 });
+    c.times = [...c.times.filter((x) => t - x < CHOKE.within), t];
+    if (c.times.length < CHOKE.coughs || t - c.askedAt < CHOKE.again) return;
+    c.askedAt = t;
+    c.times = [];
+    c.asking = true;
+    setChoke(true);
+    stopPageVoice(); // 讓聊天迴圈馬上換成問這一句
+  };
+  const answerChoke = async (a: "yes" | "no" | "no_answer") => {
+    if (!cough.current.asking) return;
+    cough.current.asking = false;
+    setChoke(false);
+    if (a !== "no") report({ choke: a });
+    const text = a === "no" ? "好，沒有嗆到就好。"
+      : a === "yes" ? "先不要吃東西、喝水，坐直，慢慢咳出來。喘不過氣的話，馬上按「我要幫忙」。我也跟家人說一聲。"
+      : "我沒有聽到您回答，先請家人關心您一下。不舒服的話，請按「我要幫忙」。";
+    if (a !== "no") setHelp(true);
+    setMemo(text);
+    await say(text);
+  };
+  const askChoke = async () => {
+    setMemo(CHOKE_QUESTION);
+    for (let i = 0; i < 2 && cough.current.asking; i++) {
+      await say(CHOKE_QUESTION);
+      const t = cough.current.asking ? await listen("page", 10_000) : null;
+      const a = t ? parseChoke(t) : "unknown";
+      if (a !== "unknown") return answerChoke(a);
+    }
+    await answerChoke("no_answer");
+  };
 
   const send = async (text: string, speechMs?: number) => {
     const { id } = live.current;
@@ -54,6 +100,7 @@ export function ChatPage() {
     const active = () => live.current.run === run && !live.current.paused && !!live.current.id;
     while (active()) {
       if (overlayActive()) await voiceFree();
+      if (cough.current.asking) { await askChoke(); continue; }
       const t = await listen("page", 25_000);
       if (!active()) return;
       if (t) await send(t, lastSpeechMs());
@@ -67,9 +114,12 @@ export function ChatPage() {
     setMine("");
     setHelp(false);
     try {
-      const c = await api<{ id: string; say: string; provider: string }>("/elder/chats", { body: { language } });
+      const c = await api<{ id: string; say: string; provider: string; hearCough: boolean }>("/elder/chats", { body: { language } });
       live.current = { id: c.id, paused: false, run: live.current.run };
       setPaused(false);
+      cough.current.stop();
+      cough.current = { stop: c.hearCough ? hearCoughs(onCough) : () => {}, times: [], askedAt: -Infinity, asking: false };
+      setChoke(false);
       setChat(c);
       setMemo(c.say);
       const opening = first.current;
@@ -82,6 +132,8 @@ export function ChatPage() {
   const end = async () => {
     const { id } = live.current;
     live.current.id = "";
+    cough.current.stop();
+    cough.current.asking = false;
     stopPageVoice();
     if (!id) return;
     try {
@@ -97,6 +149,8 @@ export function ChatPage() {
     return () => {
       const { id } = live.current;
       live.current = { id: "", paused: false, run: live.current.run + 1 };
+      cough.current.stop();
+      cough.current.asking = false;
       stopPageVoice();
       if (id) void api(`/elder/chats/${id}/end`, { method: "POST" }).catch(() => {});
     };
@@ -121,12 +175,13 @@ export function ChatPage() {
   const mood = thinking ? "thinking" : undefined;
   return (
     <div className="chat">
-      <section className="chat-memo"><MemoFace mood={mood} /><VoiceState mood={mood} />{chat.provider === "mock" && <span className="tag">AI 模擬回覆</span>}</section>
+      <section className="chat-memo"><MemoFace mood={mood} /><VoiceState mood={mood} />{chat.provider === "mock" && <span className="tag">AI 模擬回覆</span>}{ear.on && <span className="tag">也在聽咳嗽聲</span>}</section>
       <section className="captions" aria-live="polite">
         <p className="caption-memo">{memo}</p>
         {(v.interim || mine) && <p className="caption-me"><small>您說</small>{v.interim || mine}</p>}
         {error && <p className="note warn">{error}</p>}
-        {help && <div className="chat-help"><p>要不要我幫您找家人？</p><Link className="btn btn-lg btn-danger" to="/elder/help">好，找家人</Link><button className="btn btn-lg btn-plain" onClick={() => setHelp(false)}>不用</button></div>}
+        {choke && <div className="chat-help"><p>是嗆到了嗎？</p><button className="btn btn-lg btn-danger" onClick={() => void answerChoke("yes")}>對，嗆到了</button><button className="btn btn-lg btn-plain" onClick={() => void answerChoke("no")}>沒有嗆到</button></div>}
+        {help && !choke && <div className="chat-help"><p>要不要我幫您找家人？</p><Link className="btn btn-lg btn-danger" to="/elder/help">好，找家人</Link><button className="btn btn-lg btn-plain" onClick={() => setHelp(false)}>不用</button></div>}
         {typing && (
           <form className="chat-type" onSubmit={(e) => { e.preventDefault(); const t = draft.trim(); if (!t || thinking) return; setDraft(""); void send(t); }}>
             <input aria-label="打字給米莫" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="在這裡打字" /><button className="btn btn-lg btn-yes">送出</button>

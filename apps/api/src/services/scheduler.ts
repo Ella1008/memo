@@ -13,7 +13,7 @@ import type { Ctx } from "./context.ts";
 import { maps } from "./maps.ts";
 import { notifyFamily } from "./notifications.ts";
 import { dispatch, enqueue, expire, type NewOccurrence } from "./occurrences.ts";
-import { buildReport, reportText } from "./report.ts";
+import { buildReport, chatPoints, reportText } from "./report.ts";
 import { ensurePlans, type Elder } from "./travel.ts";
 import { activeTrip, closeStaleTrips, deleteLocations } from "./trips.ts";
 
@@ -51,6 +51,7 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
         speech:
           r.kind === "medication" ? `${nick}，${t}了，該吃${r.title}囉。${r.detail ? `${r.detail}。` : ""}吃好了，請跟我說「吃了」。`
           : r.kind === "meal" ? `${nick}，${t}了，該吃${r.title}囉。${r.detail ? `${r.detail}。` : ""}吃過了，請跟我說「吃了」。`
+          : r.kind === "water" ? `${nick}，${t}了，喝幾口水休息一下吧。${r.detail ? `${r.detail}。` : ""}喝好了，請跟我說「喝了」。`
           : `${nick}，${t}了。${r.title}。${r.detail}`,
         lines: [{ label: "時間", value: t }, ...(r.detail ? [{ label: "說明", value: r.detail }] : [])],
       });
@@ -158,8 +159,8 @@ async function enqueueDue(ctx: Ctx, elder: Elder, lastTick: Date) {
       }
       continue;
     }
-    // 米莫沒開機而錯過：不補播，但一定要讓照護者知道
-    if (o.needsResponse && until <= now && until > lastTick) {
+    // 米莫沒開機而錯過：不補播，但一定要讓照護者知道。喝水少提醒一次沒關係，不用通知
+    if (o.needsResponse && o.kind !== "water" && until <= now && until > lastTick) {
       const [missed] = await ctx.db
         .insert(occurrences)
         .values({ ...o, elderId: elder.id, priority: 9, status: "no_response", via: "system" })
@@ -233,7 +234,7 @@ async function dailyJobs(ctx: Ctx, elder: Elder) {
   if (now >= twDateTime(today, REPORT_TIME) && !(await find(today))) {
     const report = await buildReport(ctx, elder.id, today);
     ctx.bus.changed(elder.id, "reports");
-    await notifyFamily(ctx, elder.id, { severity: "info", title: "今天的報告好了", body: reportText(elder.nickname, report), refType: "report", refId: report.id });
+    await notifyFamily(ctx, elder.id, { severity: "info", title: "今天的報告好了", body: reportText(elder.nickname, report, await chatPoints(ctx, elder.id, today)), refType: "report", refId: report.id });
   }
   // 20:00 之後還會有晚間用藥，隔天補成完整版
   const yesterday = await find(addDays(today, -1));

@@ -1,6 +1,6 @@
 import { CONSENT_LABEL, MOOD_FACE, MOOD_LABEL, MOODS, spokenTime, twTime } from "@memo/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarHeart, MessageSquareText, Phone, Pill, Stethoscope, UtensilsCrossed, Volume2, BellRing } from "lucide-react";
+import { CalendarHeart, GlassWater, MessageSquareText, Phone, Pill, Stethoscope, UtensilsCrossed, Volume2, BellRing } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, clearCached, message } from "../lib/api.ts";
@@ -13,7 +13,7 @@ import { Page } from "./Shell.tsx";
 
 /* ---------- 今日提醒 ---------- */
 const STATUS: Record<string, string> = { skipped: "不參加", done: "完成了", later: "等一下再提醒", unsure: "請家人確認", companion: "家人陪同", no_response: "沒有回應", pending: "現在", queued: "快到了" };
-const KIND_ICON: Record<string, typeof Pill> = { medication: Pill, meal: UtensilsCrossed, visit: Stethoscope, other: BellRing, event_soon: CalendarHeart };
+const KIND_ICON: Record<string, typeof Pill> = { medication: Pill, meal: UtensilsCrossed, water: GlassWater, visit: Stethoscope, other: BellRing, event_soon: CalendarHeart };
 export function RemindersPage() {
   const { data } = useQuery({ queryKey: ["today", "reminders", "calendar"], queryFn: () => api<TodayReminder[]>("/elder/reminders/today") });
   const t = useNow(30_000);
@@ -26,7 +26,7 @@ export function RemindersPage() {
       <ul className="rows">
         {data?.map((r) => {
           const Icon = KIND_ICON[r.kind] ?? BellRing;
-          return <li key={r.key} ref={r === next ? (el) => el?.scrollIntoView({ block: "center" }) : undefined} className={r === next ? "next" : r.status === "done" ? "done" : ""}><Icon aria-hidden /><b>{spokenTime(twTime(new Date(r.at)))}</b><span>{r.title}<small>{r.kind === "visit" ? "" : r.detail.replace(/^\S+　?/, "")}</small></span><em>{r.status ? STATUS[r.status] : r === next ? "下一個" : ""}</em></li>;
+          return <li key={r.key} ref={r === next ? (el) => el?.scrollIntoView({ block: "center" }) : undefined} className={r === next ? "next" : r.status === "done" ? "done" : ""}><Icon aria-hidden /><b>{spokenTime(twTime(new Date(r.at)))}</b><span>{r.title}<small>{r.kind === "visit" ? "" : r.detail.replace(/^\S+　?/, "")}</small></span><em>{r.kind === "water" && r.status === "unsure" ? "先不喝" : r.status ? STATUS[r.status] : r === next ? "下一個" : ""}</em></li>;
         })}
         {data?.length === 0 && <li className="empty">今天沒有提醒。</li>}
       </ul>

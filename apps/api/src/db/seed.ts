@@ -1,4 +1,4 @@
-import { addDays, twDate } from "@memo/shared";
+import { addDays, twDate, WATER_TIMES } from "@memo/shared";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -73,7 +73,8 @@ export async function seedDemo(ctx: Ctx): Promise<void> {
   ]);
 
   // 2026 年 12 月與 2027 年 1–3 月的活動（見 demo-calendar.ts），全部是虛構的展示資料。
-  // 不放每天固定的作息（三餐、吃藥），「今日提醒」跟著當天的行事曆走；家屬需要時可以自己新增
+  // 不放三餐、吃藥這些固定作息，「今日提醒」跟著當天的行事曆走；家屬需要時可以自己新增。每天固定的只有喝水
+  await db.insert(s.reminders).values(WATER_TIMES.map((time) => ({ elderId, kind: "water" as const, title: "喝水", time, weekdays: [0, 1, 2, 3, 4, 5, 6], detail: "", prepMinutes: 0, enabled: true })));
   const activities = DEMO_ACTIVITIES.map((a) => ({ a, d: demoActivityDetails(a) }));
   await db.insert(s.calendarEvents).values(activities.map(({ a, d }) => ({
     id: a.id, elderId, title: a.title, type: d.type, date: a.date, time: a.time, note: d.note, placeId: d.placeId, address: null,

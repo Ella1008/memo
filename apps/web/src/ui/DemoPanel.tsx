@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { api, message } from "../lib/api.ts";
 import { now } from "../lib/clock.ts";
+import { simulateCough } from "../lib/cough.ts";
 import { simWalk } from "../lib/geo.ts";
 import type { Trip } from "../lib/types.ts";
 import { simulateHear, voice } from "../lib/voice.ts";
@@ -55,6 +56,11 @@ export function DemoPanel() {
       await jump(minuteBefore(p.departTime!), 55);
     } catch (e) { setNote(message(e)); }
   };
+  const sampleDay = () => run(async () => {
+    await api("/dev/clock", { body: { date: twDate(now()), time: "15:00", second: 0 } });
+    await api("/dev/sample-day", { method: "POST" });
+    void navigate("/elder/today");
+  }, "已填入示範的一天（虛構），時間跳到 15:00");
   const tmuWalk = () => run(async () => {
     const trip = await api<Trip>("/elder/trips", { body: { target: { kind: "search", ...TMUH } } });
     const started = await api<Trip>(`/elder/trips/${trip.id}/start`, { body: { position: TMU } });
@@ -68,6 +74,9 @@ export function DemoPanel() {
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) simulateHear(text.trim()); setText(""); }}>
         <label>模擬長者說話{v.listening ? "（米莫正在聽）" : "（現在沒有在聽）"}<input value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：吃了、帶我去看醫生" /></label><button disabled={!v.listening}>說</button>
       </form>
+      <p>今日摘要與咳嗽</p>
+      <div><button onClick={() => void sampleDay()}>示範今日摘要</button><button onClick={simulateCough}>模擬咳嗽一聲</button></div>
+      <small>「示範今日摘要」會填入虛構的一天，並替王奶奶打開「把聊天重點給家人看」。咳嗽要在聊天時按，連按 3 次米莫會問是不是嗆到。</small>
       <p>選日期（王奶奶 2026 年 12 月到 2027 年 3 月的行事曆）</p>
       <div>{DATES.map(([label, date, time]) => <button key={label} onClick={() => void day(date, time)}>{label}</button>)}</div>
       <p>時間快轉（同一天）</p>

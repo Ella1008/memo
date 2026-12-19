@@ -464,8 +464,8 @@ describe("電量、報告、素材", () => {
     await h.call("elder", "POST", "/moods", { mood: "good" });
     await h.at("2026-03-03", "00:01");
     const r = (await h.call("family", "GET", `/reports/${D}`)).body;
-    expect(r.sections.map((s: { title: string }) => s.title)).toEqual(["用藥", "用餐", "回診", "行事曆活動", "心情", "健康回報（長者自己說的）", "互動", "拍照", "求助", "出門", "主動提醒", "電量"]);
-    expect(r.sections[4].items[0]).toContain("還不錯");
+    expect(r.sections.map((s: { title: string }) => s.title)).toEqual(["用藥", "用餐", "喝水（長者自己說的）", "回診", "行事曆活動", "心情", "健康回報（長者自己說的）", "互動", "拍照", "求助", "出門", "主動提醒", "電量"]);
+    expect(r.sections[5].items[0]).toContain("還不錯");
     // 今日摘要：狀況、做了什麼、要留意的事，加上一段短文
     expect(r.overview.status).toContain("心情還不錯");
     expect(r.overview.text).toContain("王奶奶今天心情還不錯");

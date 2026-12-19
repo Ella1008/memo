@@ -93,10 +93,10 @@ export function TripsPage() {
 }
 
 interface Overview { text: string; provider: "claude" | "gemini" | "mock"; status: string[]; did: string[]; attention: string[] }
-interface Report { date: string; sections: { title: string; items: string[] }[]; overview: Overview | null; text: string; createdAt: string; preview: boolean }
+interface Report { date: string; sections: { title: string; items: string[] }[]; overview: Overview | null; chats: string[] | null; text: string; createdAt: string; preview: boolean }
 
 /** 每日報告最上面：一段短文，加上「要留意」「今天狀況」「做了什麼」三欄 */
-function DayOverview({ o }: { o: Overview }) {
+function DayOverview({ o, chats }: { o: Overview; chats: string[] | null }) {
   const col = (title: string, items: string[], empty: string, warn = false) => (
     <div><h3>{title}</h3>{items.length ? <ul>{items.map((i) => <li key={i} className={warn ? "attention" : ""}>{i}</li>)}</ul> : <p className="muted">{empty}</p>}</div>
   );
@@ -109,6 +109,7 @@ function DayOverview({ o }: { o: Overview }) {
         {col("今天狀況", o.status, "沒有心情或健康紀錄")}
         {col("做了什麼", o.did, "沒有活動紀錄")}
       </div>
+      {col("聊天重點", chats ?? [], chats ? "今天沒有聊天重點" : "長者沒有同意把聊天重點給家人看")}
     </section>
   );
 }
@@ -134,7 +135,7 @@ export function ReportsPage() {
       {note && <p role="status" className="callout">{note}</p>}
       {error && <p className="error" role="alert">{message(error)}</p>}
       {data && <article className="report"><header><h2>{longDate(data.date)}</h2><p>{data.preview ? "今天還沒結束，以下是到目前為止的紀錄。正式報告晚上 8 點產生，摘要會由 AI 依紀錄重寫。" : `${when(data.createdAt)} 產生`}</p></header>
-        {data.overview && <DayOverview o={data.overview} />}
+        {data.overview && <DayOverview o={data.overview} chats={data.chats} />}
         <dl>{data.sections.map((s) => <div key={s.title}><dt>{s.title}</dt><dd>{s.items.map((i, n) => <p key={n} className={/未回應|不確定|迷路/.test(i) ? "attention" : i === "沒有紀錄" ? "muted" : ""}>{i}</p>)}</dd></div>)}</dl></article>}
     </>
   );

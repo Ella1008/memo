@@ -26,6 +26,23 @@ export function parseReminder(text: string): ReminderIntent {
   return "unknown";
 }
 
+/** 回答「是嗆到了嗎？」 */
+export function parseChoke(text: string): YesNo {
+  const t = normalize(text);
+  if (any(t, ["沒有", "沒嗆", "沒事", "不是", "不用", "只是咳"])) return "no";
+  if (t.includes("嗆")) return "yes";
+  return parseYesNo(text);
+}
+
+/** 喝水提醒的回答。「不想喝」是 unsure：尊重長者，不再追問 */
+export function parseWater(text: string): ReminderIntent {
+  const t = normalize(text);
+  if (any(t, ["不想", "不要", "不喝", "不渴"])) return "unsure";
+  if (any(t, LATER) || any(t, ["還沒", "沒喝", "沒有喝"])) return "later";
+  if (any(t, ["喝了", "喝過", "喝完", "有喝", "喝好"]) && !any(t, QUESTION)) return "done";
+  return parseReminder(text);
+}
+
 export function parseDeparture(text: string): DepartureIntent {
   const t = normalize(text);
   if (!t) return "unknown";

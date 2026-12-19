@@ -16,7 +16,7 @@ export const CATEGORY_LABEL: Record<(typeof MATERIAL_CATEGORIES)[number], string
   childhood: "小時候", school: "學生時代", work: "工作的日子", family: "家人團圓", hometown: "老街故鄉", festival: "過年過節",
 };
 export const CONSENT_LABEL: Record<(typeof CONSENT_SCOPES)[number], { title: string; body: string }> = {
-  chat_summary: { title: "把聊天重點給家人看", body: "米莫會寫一小段重點給家人。聊天的原文聊完就刪除，不會留下來。" },
+  chat_summary: { title: "把聊天重點給家人看", body: "米莫會寫一小段重點給家人，也會說您聊天時咳嗽、嗆到幾次。原文和聲音都不會留下來。" },
   live_location: { title: "帶路時讓家人看到我在哪裡", body: "只有米莫帶路的時候，家人才看得到您的位置。隨時可以關掉。" },
   photo_share: { title: "讓家人看我拍的照片", body: "您拍的照片會加密收好，家人可以在後台看到。" },
 };

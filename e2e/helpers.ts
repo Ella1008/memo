@@ -17,6 +17,9 @@ export async function reset(p: Page, time = "06:30", date = twToday(), testEvent
   await post(p, "/family/reset-demo");
   await post(p, "/dev/maps", { down: false });
   if (!testEvents) return;
+  // 喝水提醒有自己的測試，其他測試不要被它插隊
+  const rules = (await (await p.request.get("/api/family/reminders")).json()) as { id: string; kind: string }[];
+  for (const r of rules.filter((x) => x.kind === "water")) await p.request.delete(`/api/family/reminders/${r.id}`);
   const event = { note: "", address: null, visit: null, bring: [], remindMinutes: 5, speech: "" };
   await post(p, "/family/events", { ...event, title: "定期回診", type: "visit", date, time: "10:00", placeId: "demo-mock-hospital", category: "medical", visit: { hospital: "安心紀念醫院", department: "神經內科", room: "第 5 診間", doctor: "林", bring: ["健保卡", "藥單"] } });
   await post(p, "/family/events", { ...event, title: "長青唱歌班", type: "community", date, time: "15:00", placeId: "demo-mock-community", category: "social", bring: ["水壺"] });

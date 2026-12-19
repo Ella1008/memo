@@ -1,5 +1,5 @@
 import {
-  ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, DestinationAsk, HealthReportInput, LANGUAGES, LatLngOnly, MoodInput, RespondInput, SosInput,
+  ActivityAction, addDays, ChatMessage, ChatStart, CONSENT_SCOPES, ConsentInput, CoughInput, DestinationAsk, HealthReportInput, LANGUAGES, LatLngOnly, MoodInput, RespondInput, SosInput,
   placeMapUrl, spokenTime, TripCreate, TripFinish, TripPosition, TripStart, twDate, twDateTime,
 } from "@memo/shared";
 import { and, asc, desc, eq, gte, like, lt } from "drizzle-orm";
@@ -13,9 +13,9 @@ import { MAX_AUDIO_BYTES } from "../adapters/asr.ts";
 import { sessionOf } from "../services/auth.ts";
 import { cognitionTrend } from "../services/cognition.ts";
 import { recommendationsFor } from "../services/recommend.ts";
-import { composeReport } from "../services/report.ts";
+import { chatPoints, composeReport } from "../services/report.ts";
 import { DEMO } from "../db/seed.ts";
-import { elderContext, endChat, sendChat, startChat } from "../services/chat.ts";
+import { elderContext, endChat, recordCough, sendChat, startChat } from "../services/chat.ts";
 import { latestConsent, setConsent } from "../services/consent.ts";
 import { withAi, type Ctx } from "../services/context.ts";
 import { AppError, notFound } from "../services/errors.ts";
@@ -51,8 +51,9 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
 
     /* ---------- 今日摘要與認知趨勢：長者看得到家人看到的同一份 ---------- */
     app.get("/summary", async ({ elder }) => {
-      const { overview } = await composeReport(ctx, elder.id, twDate(ctx.clock.now()));
-      return { text: overview.text, status: overview.status, did: overview.did, attention: overview.attention };
+      const today = twDate(ctx.clock.now());
+      const { overview } = await composeReport(ctx, elder.id, today);
+      return { chats: await chatPoints(ctx, elder.id, today), text: overview.text, status: overview.status, did: overview.did, attention: overview.attention };
     });
     app.get("/cognition", async ({ elder }) => ({ ...(await cognitionTrend(ctx, elder.id)), isDemo: elder.id === DEMO.elderId && ctx.env.DEMO_TOOLS }));
 
@@ -71,7 +72,7 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
       const byKey = new Map<string, (typeof done)[number]>();
       for (const o of done.sort((a, b) => +a.scheduledFor - +b.scheduledFor)) byKey.set(o.dedupeKey.replace(/#\d+$/, ""), o);
       const rules = due
-        .filter((d) => twDate(d.scheduledFor) === today && ["medication", "meal", "visit", "other"].includes(d.kind) && !d.dedupeKey.startsWith("visit-soon"))
+        .filter((d) => twDate(d.scheduledFor) === today && ["medication", "meal", "water", "visit", "other"].includes(d.kind) && !d.dedupeKey.startsWith("visit-soon"))
         .map((d) => {
           const o = byKey.get(d.dedupeKey);
           return { key: d.dedupeKey, kind: d.kind as string, title: d.title, at: d.scheduledFor.toISOString(), detail: d.lines.map((l) => l.value).join("　"), status: o ? (toView(o).status as string) : null };
@@ -133,6 +134,7 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
 
     /* ---------- 聊天 ---------- */
     app.post("/chats", async (req) => startChat(ctx, req.elder, ChatStart.parse(req.body).language));
+    app.post<WithId>("/chats/:id/cough", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req) => recordCough(ctx, req.elder, req.params.id, CoughInput.parse(req.body)));
     app.post<WithId>("/chats/:id/messages", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) =>
       ((b) => sendChat(ctx, req.elder, req.params.id, b.text, b.speechMs))(ChatMessage.parse(req.body)),
     );

@@ -61,7 +61,7 @@ export class MockAi implements AiProvider {
     const did = pick(/^做了：/).map((r) => r.replace(/^做了：/, ""));
     const parts = [
       attention.length ? `要留意：${attention.slice(0, 2).join("；")}。` : "",
-      status.length ? `${elder.nickname}今天${status.slice(0, 2).join("，")}。` : "",
+      status.length ? `${elder.nickname}今天${status.slice(0, 3).join("，")}。` : "",
       did.length ? `做了${did.slice(0, 4).join("、")}。` : `${elder.nickname}今天沒有活動紀錄。`,
     ];
     return parts.filter(Boolean).join("");

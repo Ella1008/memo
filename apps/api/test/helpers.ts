@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { twDateTime } from "@memo/shared";
+import { eq } from "drizzle-orm";
 import { buildApp } from "../src/app.ts";
 import { calendarEvents, reminders, visitInfos } from "../src/db/schema.ts";
 import { DEMO, seedDemo } from "../src/db/seed.ts";
@@ -12,6 +13,8 @@ import type { Ctx } from "../src/services/context.ts";
 export async function seedForTest(ctx: Ctx, date: string | null) {
   await seedDemo(ctx);
   if (!date) return;
+  // 喝水提醒有自己的測試，其他測試不要被它插隊
+  await ctx.db.delete(reminders).where(eq(reminders.kind, "water"));
   // 展示資料沒有每天固定的提醒；這裡加三餐和吃藥，測試提醒、延後、通知家屬的流程
   const all = [0, 1, 2, 3, 4, 5, 6];
   const reminder = (kind: "medication" | "meal", title: string, time: string, detail = "", prepMinutes = 0) => ({ elderId: DEMO.elderId, kind, title, time, weekdays: all, detail, prepMinutes, enabled: true });

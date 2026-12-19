@@ -1,4 +1,4 @@
-import { activityLink, activityPath, addDays, dayMark, twWeekday, WEEKDAYS } from "@memo/shared";
+import { activityLink, activityPath, addDays, dayMark, twWeekday, WEEKDAYS, WATER_TIMES } from "@memo/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { classify, DEMO_ACTIVITIES, DEMO_DECEMBER, DEMO_QUARTER, demoActivityDetails } from "../src/db/demo-calendar.ts";
 import { calendarEvents, reminders, visitInfos } from "../src/db/schema.ts";
@@ -128,14 +128,15 @@ describe("行事曆 API", () => {
     expect(await month("2026-11")).toEqual([]);
     expect(await month("2027-04")).toEqual([]);
   });
-  it("展示資料沒有每天固定的作息（三餐、吃藥），今日提醒跟著當天的行事曆", async () => {
-    expect(await h.ctx.db.select().from(reminders)).toEqual([]);
+  it("展示資料每天固定的只有喝水，沒有三餐、吃藥；其他今日提醒跟著當天的行事曆", async () => {
+    expect((await h.ctx.db.select().from(reminders)).map((r) => `${r.kind} ${r.time}`)).toEqual(WATER_TIMES.map((t) => `water ${t}`));
+    const others = (rows: { title: string }[]) => rows.map((r) => r.title).filter((t) => t !== "喝水");
     await h.at("2026-12-16", "06:30");
     await h.relogin();
     const today = (await h.call("elder", "GET", "/reminders/today")).body as { title: string; at: string }[];
-    expect(today.map((r) => r.title)).toEqual(["椅子伸展操", "長青唱歌班"]);
+    expect(others(today)).toEqual(["椅子伸展操", "長青唱歌班"]);
     await h.at("2026-12-17", "06:30");
-    expect(((await h.call("elder", "GET", "/reminders/today")).body as { title: string }[]).map((r) => r.title)).toEqual(["幫盆栽澆水", "製作簡單聖誕吊飾"]);
+    expect(others((await h.call("elder", "GET", "/reminders/today")).body)).toEqual(["幫盆栽澆水", "製作簡單聖誕吊飾"]);
   });
   it("兩次神經內科回診：北醫附醫、要帶的東西齊全、地點連到家屬貼的 Google 地圖", async () => {
     const visits = (await month("2027-01")).concat(await month("2027-03")).filter((a) => a.category === "medical" && a.visit);

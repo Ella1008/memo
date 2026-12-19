@@ -130,7 +130,7 @@ export type ActivityRecordInput = z.infer<typeof ActivityRecordInput>;
 
 /* ---------- 提醒 ---------- */
 export const ReminderInput = z.object({
-  kind: z.enum(["medication", "meal", "other"]),
+  kind: z.enum(["medication", "meal", "water", "other"]),
   title: required(60),
   time: TimeStr,
   weekdays: z.array(z.number().int().min(0).max(6)).min(1, "至少選一天"),
@@ -139,6 +139,9 @@ export const ReminderInput = z.object({
   enabled: z.boolean(),
 });
 export type ReminderInput = z.infer<typeof ReminderInput>;
+
+/** 家屬按「加入喝水提醒」時的預設時間：避開三餐，傍晚之後不排，減少半夜起來上廁所 */
+export const WATER_TIMES = ["09:30", "11:00", "14:00", "15:30", "17:00"] as const;
 
 export const RespondInput = z.object({
   intent: z.enum(["done", "later", "unsure", "ack", "companion", "shown"]),
@@ -169,6 +172,8 @@ export type SongInput = z.infer<typeof SongInput>;
 
 /* ---------- 長者端動作 ---------- */
 export const ChatStart = z.object({ language: z.enum(LANGUAGES) });
+/** 聊天時聽到的咳嗽。只有次數，不含聲音。choke：米莫問「是嗆到了嗎」之後的回答 */
+export const CoughInput = z.object({ coughs: z.number().int().min(0).max(20).default(0), choke: z.enum(["yes", "no_answer"]).optional() });
 /** speechMs：這句話說了多久（毫秒），量得到時才送，用來算語速 */
 export const ChatMessage = z.object({ text: required(500), speechMs: z.number().int().min(0).max(120_000).optional() });
 export const MoodInput = z.object({ mood: z.enum(MOODS), note: text(300).default("") });
@@ -196,7 +201,7 @@ export const LatLngOnly = LatLngSchema;
 /* ---------- 即時事件 ---------- */
 export interface OccurrenceView {
   id: string;
-  kind: "medication" | "medication_prep" | "meal" | "visit" | "event_soon" | "departure" | "daily_brief" | "other";
+  kind: "medication" | "medication_prep" | "meal" | "water" | "visit" | "event_soon" | "departure" | "daily_brief" | "other";
   title: string;
   speech: string;
   lines: { label: string; value: string }[];

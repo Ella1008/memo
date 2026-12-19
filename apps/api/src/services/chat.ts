@@ -1,10 +1,11 @@
 import { measureChat, MINUTE, needsHelp, speechChars, twDate } from "@memo/shared";
-import { and, eq, isNull, lt } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import type { ElderContext } from "../adapters/ai.ts";
 import { chatMetrics, chats, chatSummaries, interactionLogs } from "../db/schema.ts";
 import { hasConsent, latestConsent } from "./consent.ts";
 import { withAi, type Ctx } from "./context.ts";
 import { AppError, notFound } from "./errors.ts";
+import { notifyFamily } from "./notifications.ts";
 import type { Elder } from "./travel.ts";
 
 const MAX_HISTORY = 24;
@@ -23,7 +24,8 @@ export async function startChat(ctx: Ctx, elder: Elder, language: "國語" | "�
     .values({ elderId: elder.id, language, turns: [], startedAt: now, lastActiveAt: now })
     .returning({ id: chats.id });
   await ctx.db.insert(interactionLogs).values({ elderId: elder.id, type: "chat", detail: language, createdAt: now });
-  return { id: chat!.id, say: greeting, provider: ctx.ai.name };
+  // 長者同意把聊天重點給家人看，畫面才會開始聽咳嗽聲
+  return { id: chat!.id, say: greeting, provider: ctx.ai.name, hearCough: await hasConsent(ctx, elder.id, "chat_summary") };
 }
 
 async function openChat(ctx: Ctx, elderId: string, id: string) {
@@ -43,6 +45,26 @@ export async function sendChat(ctx: Ctx, elder: Elder, id: string, text: string,
     .set({ turns: [...c.turns, { role: "user", text }, { role: "assistant", text: say }], turnCount: c.turnCount + 1, lastActiveAt: ctx.clock.now(), ...timed })
     .where(eq(chats.id, id));
   return { say, provider, degraded, offerHelp: needsHelp(text) };
+}
+
+/** 聊天時聽到咳嗽。沒有同意就不記，也不通知 */
+export async function recordCough(ctx: Ctx, elder: Elder, id: string, b: { coughs: number; choke?: "yes" | "no_answer" }) {
+  const c = await openChat(ctx, elder.id, id);
+  if (!(await hasConsent(ctx, elder.id, "chat_summary"))) return { recorded: false };
+  await ctx.db.update(chats).set({
+    coughs: sql`${chats.coughs} + ${b.coughs}`,
+    chokes: sql`${chats.chokes} + ${b.choke === "yes" ? 1 : 0}`,
+    coughNoAnswer: sql`${chats.coughNoAnswer} + ${b.choke === "no_answer" ? 1 : 0}`,
+  }).where(eq(chats.id, id));
+  if (b.choke) {
+    await notifyFamily(ctx, elder.id, {
+      severity: "warning", refType: "chat", refId: c.id,
+      title: b.choke === "yes" ? `${elder.nickname}說剛剛嗆到了` : `${elder.nickname}連續咳嗽，問了沒有回應`,
+      body: b.choke === "yes" ? "跟米莫聊天時連續咳嗽，長者自己說是嗆到。請打電話關心一下。" : "跟米莫聊天時連續咳嗽，米莫問是不是嗆到，沒有聽到回答。請馬上打電話或到場看看。",
+    });
+  }
+  ctx.bus.changed(elder.id, "chats");
+  return { recorded: true };
 }
 
 /**
