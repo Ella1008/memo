@@ -20,7 +20,7 @@ const DATES: [string, string, string][] = [
 /** 模擬帶路：從臺北醫學大學（吳興街250號）走到北醫附醫。座標是示範用的大約位置，路線由模擬地圖產生 */
 const TMU = { lat: 25.02628, lng: 121.56163 };
 const TMUH = { name: "北醫附醫", address: "110臺北市信義區雙和里吳興街252號", lat: 25.02713, lng: 121.56223 };
-const JUMPS: [string, string][] = [["早上的活動", "09:54"], ["下午的活動", "14:54"], ["每日報告", "19:59"]];
+const JUMPS: [string, string][] = [["早上的活動", "09:54"], ["下午的活動", "14:54"], ["活動中問拍照", "10:09"], ["每日報告", "19:59"]];
 const minuteBefore = (hhmm: string) => {
   const [h = 0, m = 0] = hhmm.split(":").map(Number);
   const t = (h * 60 + m + 1439) % 1440;

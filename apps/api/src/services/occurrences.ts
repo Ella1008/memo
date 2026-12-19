@@ -11,6 +11,9 @@ const MAX_SNOOZES = 3;
 /** 喝水一天提醒好幾次，漏一次不吵家人；連續這麼多次沒回應才通知 */
 export const WATER_MISSES = 3;
 
+/** 沒回應或不想做都沒關係的提醒：不通知家人，也不列入「要留意」 */
+export const GENTLE: ReadonlySet<OccurrenceView["kind"]> = new Set(["water", "photo_ask"]);
+
 type Row = typeof occurrences.$inferSelect;
 export interface NewOccurrence {
   dedupeKey: string;
@@ -24,7 +27,7 @@ export interface NewOccurrence {
 }
 
 const PRIORITY: Record<OccurrenceView["kind"], number> = {
-  departure: 0, medication: 1, visit: 2, meal: 3, medication_prep: 4, other: 4, water: 5, event_soon: 5, daily_brief: 6,
+  departure: 0, medication: 1, visit: 2, meal: 3, medication_prep: 4, other: 4, water: 5, event_soon: 5, daily_brief: 6, photo_ask: 7,
 };
 
 export const toView = (r: Row): OccurrenceView => ({
@@ -103,6 +106,7 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
     if (!(await close(ctx, r, "later", transcript, via))) return { say: "" };
     await writeLog(ctx, r, "later");
     if (r.kind === "water" && count >= 1) return { say: "好，想喝的時候再喝。" };
+    if (r.kind === "photo_ask" && count >= 1) return { say: "好，這次先不拍。想拍的時候再跟我說。" };
     if (count >= MAX_SNOOZES) {
       await warn(`${r.title}延後了很多次`, `已經延後 ${count + 1} 次，請幫忙確認。`);
       return { say: "好，我也跟家人說一聲，請他們幫忙看看。" };
@@ -118,6 +122,7 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
     if (!(await close(ctx, r, "unsure", transcript, via))) return { say: "" };
     await writeLog(ctx, r, "unsure");
     if (r.kind === "water") return { say: "好，現在不喝沒關係。口渴的時候記得喝一點。" };
+    if (r.kind === "photo_ask") return { say: "好，那我們不拍。" };
     if (r.kind === "medication") {
       await warn(`不確定有沒有吃藥：${r.title}`, "長者不確定是否已經用藥，請幫忙確認，避免重複吃藥。");
       return { say: "沒關係。先不要再吃，我請家人幫您確認。" };
@@ -139,6 +144,7 @@ export async function respond(ctx: Ctx, elderId: string, id: string, intent: Res
   }
   if (!(await close(ctx, r, "done", transcript, via))) return { say: "" };
   await writeLog(ctx, r, "done");
+  if (r.kind === "photo_ask") return { say: "" }; // 畫面直接打開鏡頭，由拍照頁接著說
   if (r.kind === "departure") return { say: "好，那我們準備出門。東西帶好，慢慢走。" };
   if (r.kind === "medication") return { say: "好，我記下來了。您好棒。" };
   if (r.kind === "meal") return { say: "好，吃飽最重要。" };
@@ -176,6 +182,7 @@ export async function expire(ctx: Ctx, elderId: string): Promise<void> {
       if (n % WATER_MISSES === 0) await notifyFamily(ctx, elderId, { severity: "warning", title: `喝水提醒連續 ${n} 次沒有回應`, body: "請打電話關心一下，也提醒長者喝水。", refType: "occurrence", refId: r.id });
       continue;
     }
+    if (GENTLE.has(r.kind)) continue;
     await notifyFamily(ctx, elderId, {
       severity: "warning", title: `未回應：${r.title}`,
       body: `${twTime(r.firedAt!)} 提醒後 90 秒沒有回應，請打電話或到場關心。`, refType: "occurrence", refId: r.id,

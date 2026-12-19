@@ -8,6 +8,7 @@ import {
 import { elderContext } from "./chat.ts";
 import { hasConsent } from "./consent.ts";
 import { withAi, type Ctx } from "./context.ts";
+import { GENTLE } from "./occurrences.ts";
 import { WATER_MISSES } from "./occurrences.ts";
 
 const LOG_STATUS = { done: "完成", later: "延後", unsure: "不確定", no_response: "未回應" } as const;
@@ -80,7 +81,7 @@ export async function composeReport(ctx: Ctx, elderId: string, date: string, use
     { title: "拍照", items: photos.length ? [`拍了 ${photos.length} 張`] : [] },
     { title: "求助", items: sos.map((s) => `${twTime(s.createdAt)} ${SOS_LABEL[s.kind]}`) },
     { title: "出門", items: tripRows.map((t) => `${twTime(t.startedAt!)} ${MODE_LABEL[t.mode]}去${t.destinationName}：${logs.filter((l) => l.tripId === t.id).map((l) => `${twTime(l.createdAt)} ${l.detail}`).join("、")}`) },
-    { title: "主動提醒", items: occ.filter((o) => o.needsResponse && o.kind !== "water").map((o) => `${twTime(o.firedAt!)} ${o.title}：${OCC_STATUS[o.status]}`) },
+    { title: "主動提醒", items: occ.filter((o) => o.needsResponse && !GENTLE.has(o.kind)).map((o) => `${twTime(o.firedAt!)} ${o.title}：${OCC_STATUS[o.status]}`) },
     { title: "電量", items: device.map((d) => `${twTime(d.createdAt)} ${d.message}`) },
   ].map((s) => ({ ...s, items: s.items.length ? s.items : ["沒有紀錄"] }));
 
@@ -113,8 +114,8 @@ export async function composeReport(ctx: Ctx, elderId: string, date: string, use
   if (chokes) attention.push(`聊天時說自己嗆到 ${chokes} 次`);
   const silent = chatRows.reduce((n, c) => n + c.coughNoAnswer, 0);
   if (silent) attention.push(`連續咳嗽，問是不是嗆到沒有回應 ${silent} 次`);
-  for (const o of occ.filter((o) => o.needsResponse && o.kind !== "water" && o.status === "no_response")) attention.push(`${twTime(o.firedAt!)} ${o.title}沒有回應`);
-  for (const o of occ.filter((o) => o.kind !== "water" && o.status === "unsure")) attention.push(`${twTime(o.firedAt!)} ${o.title}回答不確定`);
+  for (const o of occ.filter((o) => o.needsResponse && !GENTLE.has(o.kind) && o.status === "no_response")) attention.push(`${twTime(o.firedAt!)} ${o.title}沒有回應`);
+  for (const o of occ.filter((o) => !GENTLE.has(o.kind) && o.status === "unsure")) attention.push(`${twTime(o.firedAt!)} ${o.title}回答不確定`);
   if (waterMissed >= WATER_MISSES) attention.push(`喝水提醒有 ${waterMissed} 次沒有回應`);
   for (const { e } of activities.filter(({ log }) => log?.status === "skipped")) attention.push(`${e.title}沒有參加`);
   for (const t of tripRows) if (logs.some((l) => l.tripId === t.id && (l.type === "lost" || l.type === "off_route"))) attention.push(`去${t.destinationName}途中走偏過路線`);

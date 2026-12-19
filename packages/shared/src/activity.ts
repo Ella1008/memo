@@ -36,6 +36,10 @@ export function activityPath(link: ActivityLink): string {
   return `/elder/games/${link.game}`;
 }
 
+/** 看診、洗澡、休息這些時候不適合拍照，米莫不會問 */
+const NO_PHOTO = /回診|看診|看醫生|醫院|診所|檢查|復健|打針|洗澡|沐浴|洗頭|廁所|更衣|換衣|午睡|睡覺|休息|告別式|喪禮|掃墓/;
+export const photoFits = (e: { title: string; category: Category }) => e.category !== "medical" && !NO_PHOTO.test(e.title);
+
 /** 活動提醒要說的話。語氣慢、不催促；家屬寫了自訂語音就照念 */
 export function activitySpeech(nick: string, e: { title: string; time: string; category: Category; speech: string; remindMinutes: number }): string {
   if (e.speech) return e.speech;

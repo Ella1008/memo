@@ -201,7 +201,7 @@ export const LatLngOnly = LatLngSchema;
 /* ---------- 即時事件 ---------- */
 export interface OccurrenceView {
   id: string;
-  kind: "medication" | "medication_prep" | "meal" | "water" | "visit" | "event_soon" | "departure" | "daily_brief" | "other";
+  kind: "medication" | "medication_prep" | "meal" | "water" | "visit" | "event_soon" | "photo_ask" | "departure" | "daily_brief" | "other";
   title: string;
   speech: string;
   lines: { label: string; value: string }[];

@@ -43,6 +43,15 @@ export function parseWater(text: string): ReminderIntent {
   return parseReminder(text);
 }
 
+/** 活動中問「要不要拍一張？」。done 是答應，unsure 是不想拍 */
+export function parsePhoto(text: string): ReminderIntent {
+  const t = normalize(text);
+  if (any(t, LATER)) return "later";
+  if (/^(幫我|幫我們|來|一起)?拍(吧|啊|一張|照|張)/.test(t)) return "done";
+  const a = parseYesNo(text);
+  return a === "yes" ? "done" : a === "no" ? "unsure" : "unknown";
+}
+
 export function parseDeparture(text: string): DepartureIntent {
   const t = normalize(text);
   if (!t) return "unknown";

@@ -1,10 +1,10 @@
 import {
-  activitySpeech, addDays, DAY, longDate, MINUTE, MODE_LABEL, spokenMinutes, spokenTime, twDate, twDateTime, twTime, twWeekday,
+  activitySpeech, addDays, photoFits, DAY, longDate, MINUTE, MODE_LABEL, spokenMinutes, spokenTime, twDate, twDateTime, twTime, twWeekday,
 } from "@memo/shared";
 import { and, asc, eq, gte, inArray, isNotNull, lt, lte } from "drizzle-orm";
 import { MockRobot } from "../adapters/robot.ts";
 import {
-  activityLogs, calendarEvents, chatMetrics, chats, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, places,
+  activityLogs, calendarEvents, chatMetrics, chats, dailyReports, deviceLogs, deviceStatus, elders, mapsCache, mealLogs, medicationLogs, occurrences, photoRecords, places,
   reminders, routePlans, sessions, systemState, visitInfos,
 } from "../db/schema.ts";
 import { DEMO } from "../db/seed.ts";
@@ -12,12 +12,14 @@ import { closeIdleChats } from "./chat.ts";
 import type { Ctx } from "./context.ts";
 import { maps } from "./maps.ts";
 import { notifyFamily } from "./notifications.ts";
-import { dispatch, enqueue, expire, type NewOccurrence } from "./occurrences.ts";
+import { dispatch, enqueue, expire, GENTLE, type NewOccurrence } from "./occurrences.ts";
 import { buildReport, chatPoints, reportText } from "./report.ts";
 import { ensurePlans, type Elder } from "./travel.ts";
 import { activeTrip, closeStaleTrips, deleteLocations } from "./trips.ts";
 
 const GRACE = 15 * MINUTE;
+/** 活動開始幾分鐘後，問長者要不要拍一張。剛開始時還在準備，先不打擾 */
+export const PHOTO_ASK_AFTER = 10 * MINUTE;
 export const VISIT_EVE_TIME = "19:00";
 /** 回診當天在看診前幾小時提醒（前一天晚上另外提醒一次） */
 export const VISIT_HOURS_BEFORE = [2, 1] as const;
@@ -123,6 +125,17 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
         needsResponse: false, speech: `${nick}，剛剛說等一下再做。現在要不要${e.title}？`, lines: [{ label: "活動", value: e.title }],
       });
     }
+    /* 活動開始後問要不要拍一張。延後的活動從延後的時間算起；走在路上、剛剛已經拍過就不問 */
+    const began = log?.status === "postponed" && log.remindAt ? log.remindAt : at;
+    const askAt = after(began, PHOTO_ASK_AFTER);
+    if (!v && !onTheWay && photoFits(e) && askAt <= now && now < after(askAt, GRACE)) {
+      const [taken] = await ctx.db.select({ id: photoRecords.id }).from(photoRecords)
+        .where(and(eq(photoRecords.elderId, elder.id), gte(photoRecords.createdAt, began), lte(photoRecords.createdAt, now))).limit(1);
+      if (!taken) out.push({
+        dedupeKey: `photo:${key}`, kind: "photo_ask", refId: e.id, title: "要不要拍一張？", scheduledFor: askAt, until: after(askAt, GRACE), needsResponse: true,
+        speech: `${nick}，${e.title}，要不要拍一張照片留作紀念？想拍，請跟我說「好」。`, lines: [{ label: "活動", value: e.title }],
+      });
+    }
     /* 出門提醒：計畫算得晚也會立刻補提醒，直到行程開始 */
     if (plan?.departAt && !onTheWay) {
       const how = plan.mode === "family" ? `家人會來接您，路上大約${spokenMinutes(plan.minutes)}。` : `${MODE_LABEL[plan.mode]}大約${spokenMinutes(plan.minutes)}。`;
@@ -159,8 +172,8 @@ async function enqueueDue(ctx: Ctx, elder: Elder, lastTick: Date) {
       }
       continue;
     }
-    // 米莫沒開機而錯過：不補播，但一定要讓照護者知道。喝水少提醒一次沒關係，不用通知
-    if (o.needsResponse && o.kind !== "water" && until <= now && until > lastTick) {
+    // 米莫沒開機而錯過：不補播，但一定要讓照護者知道。喝水、拍照少問一次沒關係，不用通知
+    if (o.needsResponse && !GENTLE.has(o.kind) && until <= now && until > lastTick) {
       const [missed] = await ctx.db
         .insert(occurrences)
         .values({ ...o, elderId: elder.id, priority: 9, status: "no_response", via: "system" })

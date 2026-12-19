@@ -2,6 +2,7 @@ import { Delete, KeyRound, ScanFace } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, message } from "../lib/api.ts";
+import { CameraError, openCamera } from "../lib/camera.ts";
 import { useConfig } from "../lib/config.ts";
 import { setUnlocked } from "../lib/unlock.ts";
 import { say, stopPageVoice } from "../lib/voice.ts";
@@ -92,16 +93,18 @@ function PinPad({ device, demoPin, onDone, onBack }: { device: string; demoPin?:
 function FaceDemo({ device, onDone, onPin }: { device: string; onDone: () => Promise<void>; onPin: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [tries, setTries] = useState(0);
-  const [state, setState] = useState<"looking" | "failed">("looking");
+  const [state, setState] = useState<"opening" | "looking" | "failed">("opening");
+  const [error, setError] = useState({ title: "", fix: "" });
   useEffect(() => {
     let alive = true;
     let stream: MediaStream | null = null;
-    setState("looking");
+    setState("opening");
     void (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        stream = await openCamera();
         if (!alive) return stream.getTracks().forEach((t) => t.stop());
         camera.set({ on: true });
+        setState("looking");
         if (video.current) video.current.srcObject = stream;
         await new Promise((r) => setTimeout(r, 2200));
         if (!alive) return;
@@ -109,8 +112,10 @@ function FaceDemo({ device, onDone, onPin }: { device: string; onDone: () => Pro
         if (alive) await onDone();
       } catch (e) {
         if (!alive) return;
+        const title = e instanceof CameraError ? e.say : e instanceof ApiError ? e.message : "現在連不上，等一下再試。";
+        setError({ title, fix: e instanceof CameraError ? e.message : "" });
         setState("failed");
-        void say(e instanceof ApiError ? e.message : "我看不到您，沒關係，再試一次，或是按密碼。");
+        void say(`${title}沒關係，可以按密碼。`);
       }
     })();
     return () => {
@@ -122,8 +127,9 @@ function FaceDemo({ device, onDone, onPin }: { device: string; onDone: () => Pro
   }, [tries]);
   return (
     <div className="facecam">
-      <video ref={video} autoPlay muted playsInline aria-label="鏡頭畫面" />
-      <p role="status">{state === "looking" ? "正在看您…" : "我看不到您"}</p>
+      {state !== "failed" && <video ref={video} autoPlay muted playsInline aria-label="鏡頭畫面" />}
+      <p role="status">{state === "opening" ? "正在打開鏡頭，請按「允許」" : state === "looking" ? "正在看您…" : error.title}</p>
+      {state === "failed" && error.fix && <p className="camera-fix">{error.fix}</p>}
       <p className="small">示範模式：只展示流程，不會辨識或儲存臉部。</p>
       {state === "failed" && <button className="btn btn-xl btn-yes" onClick={() => setTries(tries + 1)}>再試一次</button>}
       <button className="btn btn-xl btn-plain" onClick={onPin}>改用密碼</button>
