@@ -136,7 +136,7 @@ function Puzzle() {
         <div className={`puzzle ${done ? "ok" : ""}`} role="group" aria-label={`拼圖，${COLS} 乘 ${ROWS} 塊`}>
           {order.map((p, slot) => (
             <button key={slot} className="piece" aria-pressed={sel === slot} aria-label={`第 ${slot + 1} 格${p === slot ? "，放對了" : ""}`} onClick={() => tap(slot)}>
-              <img src={src} alt="" style={{ left: `${-(p % COLS) * 100}%`, top: `${-Math.floor(p / COLS) * 100}%` }} />
+              <img key={src} src={src} alt="" style={{ left: `${-(p % COLS) * 100}%`, top: `${-Math.floor(p / COLS) * 100}%` }} />
             </button>
           ))}
         </div>
@@ -144,7 +144,7 @@ function Puzzle() {
       </div>
       <div className="game-side">
         <p className="game-line" aria-live="polite">{line}</p>
-        {peek && <img className="puzzle-peek" src={src} alt={photo?.title ?? "完整的圖"} />}
+        {peek && <img key={src} className="puzzle-peek" src={src} alt={photo?.title ?? "完整的圖"} />}
         <button className="btn btn-plain" aria-pressed={peek} onClick={() => setPeek(!peek)}>{peek ? "收起完整的圖" : "看完整的圖"}</button>
         <button className={`btn ${done ? "btn-yes" : "btn-plain"}`} onClick={() => restart(done)}>{done ? "換一張再玩" : "重新排"}</button>
       </div>

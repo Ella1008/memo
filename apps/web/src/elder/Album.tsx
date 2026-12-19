@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api, message } from "../lib/api.ts";
 import { say, stopPageVoice } from "../lib/voice.ts";
+import { PhotoStack } from "../ui/PhotoStack.tsx";
 import { VoiceState } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
 
@@ -64,7 +65,7 @@ export function AlbumPage() {
   return (
     <Page title="我的相簿" side={<Link className="btn btn-plain btn-lg" to="/elder/photo"><Camera aria-hidden />再拍一張</Link>} className="viewer album">
       <figure>
-        <img src={`/api/files/${p.fileId}`} alt={`${when(p)}拍的照片`} />
+        <PhotoStack items={list.map((x) => ({ fileId: x.fileId, alt: `${when(x)}拍的照片` }))} index={list.indexOf(p)} />
         <figcaption><b>{when(p)}</b>{list.length > 1 && <small>第 {list.length - Math.min(i, list.length - 1)} 張，共 {list.length} 張</small>}</figcaption>
       </figure>
       <div className="viewer-side">

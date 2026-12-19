@@ -61,10 +61,36 @@ describe("對話量化指標", () => {
     expect(r.weeks.at(-1)).toMatchObject({ week: "2026-03-02", chats: 1, utterances: 2 });
     expect(r.weeks.at(-1).avgLength).toBeCloseTo(19 / 2);
   });
+  it("長者看到的趨勢和家屬一樣，也看得到今日摘要", async () => {
+    const [mine, theirs] = [(await h.call("elder", "GET", "/cognition")).body, (await h.call("family", "GET", "/cognition")).body];
+    expect(mine).toMatchObject({ weeks: theirs.weeks, isDemo: true });
+    const s = (await h.call("elder", "GET", "/summary")).body;
+    expect(s.did).toContain("和米莫聊天 2 次");
+    expect(s.text).toContain("和米莫聊天");
+    expect((await h.app.inject({ method: "GET", url: "/api/elder/summary" })).statusCode).toBe(401);
+  });
   it("speechMs 超過範圍會被拒絕", async () => {
     const { id } = (await h.call("elder", "POST", "/chats", { language: "國語" })).body;
     expect((await h.call("elder", "POST", `/chats/${id}/messages`, { text: "嗨", speechMs: 999_999 })).status).toBe(400);
     await h.call("elder", "POST", `/chats/${id}/end`);
+  });
+});
+
+describe("回診提醒", () => {
+  it("看診前一小時才開機，只提醒一次，不把前兩小時那次補播", async () => {
+    const v = await harness("2026-03-02", "06:30");
+    try {
+      await v.at("2026-03-02", "09:00");
+      const heard: string[] = [];
+      for (let o = await v.current(); o && heard.length < 9; o = await v.current()) {
+        if (o.kind === "visit") heard.push(o.speech);
+        await v.call("elder", "POST", `/occurrences/${o.id}/respond`, { intent: o.needsResponse ? "done" : "shown", transcript: "", via: "button" });
+      }
+      expect(heard).toHaveLength(1);
+      expect(heard[0]).toContain("再一個小時就要看診了");
+    } finally {
+      await v.close();
+    }
   });
 });
 

@@ -1,8 +1,8 @@
 import { longDate, twDate, twTimeSeconds, type ServerEvent } from "@memo/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Camera, CameraOff, House, LifeBuoy, Mic, MicOff, WifiOff } from "lucide-react";
+import { ArrowLeft, BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Camera, CameraOff, House, LifeBuoy, Mic, MicOff, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useNow } from "../lib/clock.ts";
 import { connection, useLive } from "../lib/live.ts";
 import { say, voice } from "../lib/voice.ts";
@@ -40,6 +40,17 @@ export function ElderShell() {
   );
 }
 
+/** 回到剛才那一頁；直接打開這一頁、沒有上一頁時，回到上一層 */
+function BackButton() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const back = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    void (idx > 0 ? navigate(-1) : navigate(pathname.startsWith("/elder/memory/") ? "/elder/memory" : "/elder"));
+  };
+  return <button className="btn btn-home" onClick={back}><ArrowLeft aria-hidden />回上一頁</button>;
+}
+
 function Header({ home }: { home: boolean }) {
   const me = useMe();
   const t = useNow();
@@ -51,7 +62,7 @@ function Header({ home }: { home: boolean }) {
   const Battery = charging ? BatteryCharging : battery === null || battery > 60 ? BatteryFull : battery > 20 ? BatteryMedium : BatteryLow;
   return (
     <header className="bar">
-      {home ? <p className="bar-name"><MemoFace className="bar-face" mood="idle" />{me.data?.nickname ?? "您好"}</p> : <Link className="btn btn-home" to="/elder"><House aria-hidden />回首頁</Link>}
+      {home ? <p className="bar-name"><MemoFace className="bar-face" mood="idle" />{me.data?.nickname ?? "您好"}</p> : <div className="bar-nav"><BackButton /><Link className="btn btn-home" to="/elder"><House aria-hidden />回首頁</Link></div>}
       <div className="bar-clock">
         <span>{longDate(twDate(t))}</span>
         <time dateTime={t.toISOString()} data-testid="clock">{twTimeSeconds(t)}</time>

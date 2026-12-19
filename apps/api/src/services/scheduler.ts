@@ -99,9 +99,11 @@ export async function dueItems(ctx: Ctx, elder: Elder): Promise<Due[]> {
       const hospital = v.hospital.replace(/（.*?）|\(.*?\)/g, "");
       out.push(visit("eve", twDateTime(addDays(e.date, -1), VISIT_EVE_TIME), `${nick}，明天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
       const [first, last] = VISIT_HOURS_BEFORE;
-      out.push(visit(`${first}h`, after(at, -first * 60 * MINUTE), e.speech ? `${e.speech}聽到了，請跟我說「知道了」。` : `${nick}，今天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`));
+      const lastAt = after(at, -last * 60 * MINUTE);
+      // 下一次提醒的時間到了就不補播這一次，免得同一件事連著講兩遍
+      out.push({ ...visit(`${first}h`, after(at, -first * 60 * MINUTE), e.speech ? `${e.speech}聽到了，請跟我說「知道了」。` : `${nick}，今天${t}要去${hospital}${v.department ? `看${v.department}` : ""}。${tail}`), until: lastAt });
       // 已經在路上就不必再回應，畫面照樣提醒
-      out.push(visit(`${last}h`, after(at, -last * 60 * MINUTE), `${nick}，再一個小時就要看診了，${t}在${hospital}${where ? `，${where}` : ""}。${onTheWay ? "" : tail}`, !onTheWay));
+      out.push(visit(`${last}h`, lastAt, `${nick}，再一個小時就要看診了，${t}在${hospital}${where ? `，${where}` : ""}。${onTheWay ? "" : tail}`, !onTheWay));
     } else {
       const lead = e.remindMinutes * MINUTE;
       out.push({

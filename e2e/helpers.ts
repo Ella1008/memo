@@ -33,6 +33,7 @@ export const mapsDown = (p: Page, down: boolean) => post(p, "/dev/maps", { down 
 export async function quiet(c: BrowserContext) {
   await c.addInitScript(() => {
     localStorage.setItem("memo.speech", "silent");
+    sessionStorage.setItem("memo.unlocked", "1"); // 展示版每次打開都要先登入；登入流程在 elder-nav.spec.ts 另外測
     // 靜音時不需要「點一下，叫醒米莫」。瀏覽器換頁後是否算點過畫面不固定，會讓「叫醒」偶爾擋住測試要點的按鈕
     Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: true, isActive: true }, configurable: true });
   });

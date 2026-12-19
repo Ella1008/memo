@@ -11,7 +11,10 @@ import {
 import { ACTIVITIES } from "../adapters/ai.ts";
 import { MAX_AUDIO_BYTES } from "../adapters/asr.ts";
 import { sessionOf } from "../services/auth.ts";
+import { cognitionTrend } from "../services/cognition.ts";
 import { recommendationsFor } from "../services/recommend.ts";
+import { composeReport } from "../services/report.ts";
+import { DEMO } from "../db/seed.ts";
 import { elderContext, endChat, sendChat, startChat } from "../services/chat.ts";
 import { latestConsent, setConsent } from "../services/consent.ts";
 import { withAi, type Ctx } from "../services/context.ts";
@@ -45,6 +48,13 @@ export function elderRoutes(root: FastifyInstance, ctx: Ctx) {
       const [device] = await db.select().from(deviceStatus).where(eq(deviceStatus.elderId, elder.id));
       return { name: elder.name, nickname: elder.nickname, languages: elder.languages, battery: device?.battery ?? null, dock: device?.dock ?? "undocked" };
     });
+
+    /* ---------- 今日摘要與認知趨勢：長者看得到家人看到的同一份 ---------- */
+    app.get("/summary", async ({ elder }) => {
+      const { overview } = await composeReport(ctx, elder.id, twDate(ctx.clock.now()));
+      return { text: overview.text, status: overview.status, did: overview.did, attention: overview.attention };
+    });
+    app.get("/cognition", async ({ elder }) => ({ ...(await cognitionTrend(ctx, elder.id)), isDemo: elder.id === DEMO.elderId && ctx.env.DEMO_TOOLS }));
 
     /* ---------- 提醒 ---------- */
     app.get("/occurrence", async ({ elder }) => ({ occurrence: await currentOccurrence(ctx, elder.id) }));

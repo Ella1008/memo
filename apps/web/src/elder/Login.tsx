@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, message } from "../lib/api.ts";
 import { useConfig } from "../lib/config.ts";
+import { setUnlocked } from "../lib/unlock.ts";
 import { say, stopPageVoice } from "../lib/voice.ts";
 import { camera } from "./hooks.ts";
 import { MemoFace } from "./MemoFace.tsx";
@@ -17,6 +18,7 @@ export function ElderLogin() {
   const done = async () => {
     localStorage.setItem(DEVICE_KEY, device);
     await qc.invalidateQueries({ queryKey: ["config"] });
+    setUnlocked();
   };
   if (!device) return <Pairing onDone={(d) => { localStorage.setItem(DEVICE_KEY, d); setDevice(d); }} />;
   return (

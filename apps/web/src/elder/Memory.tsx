@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router";
 import { api } from "../lib/api.ts";
 import type { Material, Recommendations } from "../lib/types.ts";
 import { listen, say, stopPageVoice } from "../lib/voice.ts";
+import { PhotoStack } from "../ui/PhotoStack.tsx";
 import { VoiceState } from "./MemoFace.tsx";
 import { Page } from "./Shell.tsx";
 
@@ -95,12 +96,13 @@ export function MemoryCategory() {
   const list = recommended ? (rec.data?.photos ?? []).flatMap((r) => data?.filter((m) => m.id === r.id) ?? []) : data?.filter((m) => m.category === category) ?? [];
   const [i, setI] = useState(0);
   const m = list[Math.min(i, list.length - 1)];
+  const photos = list.filter((x) => x.media === "photo");
   const title = recommended ? "為您推薦的照片" : CATEGORY_LABEL[category as keyof typeof CATEGORY_LABEL] ?? "回憶時光";
   if (!m) return <Page title={title} side={<BackToMemory />}><p className="empty">{data ? "這裡還沒有照片。可以請家人放一些進來。" : "我在找照片…"}</p></Page>;
   return (
     <Page title={title} side={<BackToMemory />} className="viewer">
       <figure>
-        {m.media === "photo" ? <img src={`/api/files/${m.fileId}`} alt={m.title} /> : m.media === "video" ? <video src={`/api/files/${m.fileId}`} controls /> : <audio src={`/api/files/${m.fileId}`} controls />}
+        {m.media === "photo" ? <PhotoStack items={photos.map((x) => ({ fileId: x.fileId, alt: x.title }))} index={photos.indexOf(m)} /> : m.media === "video" ? <video src={`/api/files/${m.fileId}`} controls /> : <audio src={`/api/files/${m.fileId}`} controls />}
         {/AI生成/.test(m.source) && <span className="ai-tag">AI生成・懷舊情境示意圖</span>}
         <figcaption><b>{m.title}</b><span>{facts(m)}</span>{recommended && reasons.get(m.id) && <span>{reasons.get(m.id)}</span>}{m.source && <small>來源：{m.source}</small>}</figcaption>
       </figure>
@@ -128,8 +130,8 @@ export function TimeTunnel() {
     <Page title={`時光隧道：${pair.then.place || pair.then.title}`} side={<BackToMemory />} className="tunnel">
       <div className="compare">
         {/* 兩張都是原圖，只用遮罩決定露出多少，不對照片做任何處理 */}
-        <img src={`/api/files/${pair.now.fileId}`} alt={pair.now.title} />
-        <img className="compare-then" src={`/api/files/${pair.then.fileId}`} alt={pair.then.title} style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} />
+        <img key={pair.now.id} src={`/api/files/${pair.now.fileId}`} alt={pair.now.title} />
+        <img key={pair.then.id} className="compare-then" src={`/api/files/${pair.then.fileId}`} alt={pair.then.title} style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} />
         <span className="compare-tag left" hidden={pos < 18}>以前　{pair.then.era}</span><span className="compare-tag right" hidden={pos > 82}>後來　{pair.now.era}</span>
         <i className="compare-line" style={{ left: `${pos}%` }}><MoveHorizontal aria-hidden /></i>
         <input type="range" min={0} max={100} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="左右拖拉，看以前和後來" aria-valuetext={`以前露出 ${pos}%`} />

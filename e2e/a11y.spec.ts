@@ -17,7 +17,7 @@ test("長者端：WCAG 檢查、字級、按鈕大小、不超出畫面", async 
   await check(page, "密碼");
   await elder(page);
   await answerAll(page);
-  for (const path of ["", "/chat", "/memory", "/memory/childhood", "/memory/tunnel", "/songs", "/reminders", "/family", "/mood", "/calendar", "/games/match", "/games/puzzle", "/photo", "/go", "/help", "/settings"]) {
+  for (const path of ["", "/chat", "/memory", "/memory/childhood", "/memory/tunnel", "/songs", "/today", "/trend", "/reminders", "/family", "/mood", "/calendar", "/games/match", "/games/puzzle", "/photo", "/go", "/help", "/settings"]) {
     await page.goto(`/elder${path}`);
     await page.mouse.click(640, 755);
     await expect(page.locator(".stage h1, .home")).not.toHaveCount(0);

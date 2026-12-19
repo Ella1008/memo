@@ -11,6 +11,11 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 
 /* ---------- 標題列 ---------- */
 .bar { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 2rem; padding: 0 1.75rem; }
+.bar:has(.bar-nav) { gap: 1.1rem; }
+.bar-nav { display: flex; gap: .75rem; }
+.bar-nav .btn { flex-direction: column; gap: 0; padding: .2rem 1rem; font-size: 1.5rem; white-space: nowrap; }
+.bar-nav .btn svg { width: 1.9rem; height: 1.9rem; }
+.bar-clock { white-space: nowrap; }
 .bar-name { display: flex; align-items: center; gap: .75rem; font-family: var(--display); font-size: 2.25rem; }
 .bar-face { width: 4.5rem; }
 .bar-clock { display: flex; align-items: baseline; gap: 1rem; font-size: 1.6rem; }
@@ -84,13 +89,13 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .home-next { font-size: 1.75rem; font-weight: 600; line-height: 1.4; }
 .btn-talk { width: 100%; min-height: 6rem; font-size: 2.1rem; background: var(--green); color: #fff; }
 .home-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 1.25rem; }
-.home-small { display: grid; grid-template-columns: repeat(3, 1fr) 11rem; gap: 1.25rem; }
+.home-small { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; }
 .tile { --tone: var(--green); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .7rem; border: .3rem solid var(--tone); border-radius: 2rem; background: #fff; color: var(--ink); text-decoration: none; font-family: var(--display); font-size: 2.6rem; line-height: 1.2; }
 .tile svg { width: 5.5rem; height: 5.5rem; padding: 1rem; border-radius: 1.6rem; background: var(--tone); color: #fff; stroke-width: 2; }
 .tile small { font-family: var(--body); }
 .tone-brown { --tone: var(--brown); } .tone-plum { --tone: var(--plum); } .tone-blue { --tone: var(--blue); }
 .tone-ochre { --tone: var(--ochre); } .tone-rose { --tone: var(--rose); } .tone-red { --tone: var(--red); }
-.tile-small { display: flex; align-items: center; justify-content: center; gap: .8rem; border-radius: 1.5rem; background: var(--ink); color: #fff; text-decoration: none; font-size: 2rem; font-weight: 700; }
+.tile-small { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; border-radius: 1.5rem; background: var(--ink); color: #fff; text-decoration: none; font-size: 2rem; font-weight: 700; }
 .tile-small svg { width: 2.6rem; height: 2.6rem; }
 .tile-set { background: none; border: .2rem solid #4f756a; color: var(--ink); }
 
@@ -228,6 +233,10 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .viewer .page-body { display: grid; grid-template-columns: 41rem 1fr; gap: 2rem; }
 .viewer figure { min-height: 0; display: grid; grid-template-rows: 1fr auto; gap: .75rem; }
 .viewer figure img, .viewer figure video { width: 100%; height: 100%; min-height: 0; object-fit: contain; background: #1c2b27; border-radius: 1.5rem; }
+.photo-slot { position: relative; min-height: 0; border-radius: 1.5rem; overflow: hidden; background: #1c2b27; }
+.photo-one { position: absolute; inset: 0; }
+.photo-one[hidden] { display: none; }
+.photo-one > p, .photo-failed { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; color: #fff; font-size: 2rem; }
 .viewer figcaption { font-size: 1.7rem; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.25rem; }
 .viewer figcaption small { flex-basis: 100%; }
 .viewer-side { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; min-height: 0; }
@@ -387,3 +396,18 @@ html[data-demo="open"] .stage { margin-left: max(0px, calc((100vw - 300px - 80re
 .photo-cam { flex: 1.1; min-width: 0; position: relative; border-radius: 1.75rem; overflow: hidden; background: #1c2b27; }
 .photo-cam video, .photo-cam img { width: 100%; height: 100%; object-fit: contain; }
 .photo-cam p { position: absolute; top: 1rem; left: 1rem; display: flex; align-items: center; gap: .75rem; padding: .4rem 1.25rem; border-radius: 99rem; background: var(--green); color: #fff; font-weight: 700; }
+
+/* ---------- 今日摘要、認知趨勢 ---------- */
+.summary-text { padding: 1.25rem 1.75rem; border-radius: 1.5rem; background: var(--green-soft); font-size: 2rem; line-height: 1.5; }
+.summary-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 1.25rem; }
+.summary-cols section { padding: 1.25rem 1.5rem; border-radius: 1.5rem; background: #fff; }
+.summary-cols h2 { font-size: 2.2rem; margin-bottom: .5rem; }
+.summary-cols ul { padding-left: 1.75rem; list-style: disc; }
+.summary-cols li { margin-bottom: .4rem; }
+.trend-page .page-body { display: grid; grid-template-rows: auto 1fr; gap: 1.25rem; }
+.trend-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.trend-main { display: grid; grid-template-columns: 48rem 1fr; gap: 2rem; align-items: center; min-height: 0; }
+.trend-words { display: grid; gap: 1rem; }
+.trend-page .trend-note { padding: 1rem 1.25rem; border-radius: 1rem; background: var(--amber); color: #3d2900; }
+.trend-page .trend-tip { font-size: 1.5rem; }
+.trend-page .trend-tip b { font-size: 2rem; }

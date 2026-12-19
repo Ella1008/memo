@@ -16,8 +16,10 @@ import { NavigatePage } from "./elder/Navigate.tsx";
 import { PhotoPage } from "./elder/Photo.tsx";
 import { ElderShell } from "./elder/Shell.tsx";
 import { SongsPage } from "./elder/Songs.tsx";
+import { TodaySummaryPage, TrendPage } from "./elder/Today.tsx";
 import { ApiError } from "./lib/api.ts";
 import { useConfig } from "./lib/config.ts";
+import { unlock } from "./lib/unlock.ts";
 import { DemoPanel } from "./ui/DemoPanel.tsx";
 import "@fontsource/huninn/index.css";
 import "@fontsource-variable/noto-sans-tc/index.css";
@@ -31,6 +33,7 @@ const client = new QueryClient({
 
 function Gate({ kind, login, children }: { kind: "elder" | "family"; login: ReactNode; children: ReactNode }) {
   const { data, isError } = useConfig();
+  const { unlocked } = unlock.use();
   // 長者端的字級由 html 決定，要在第一次繪製前就設好
   useLayoutEffect(() => {
     document.documentElement.dataset.surface = kind;
@@ -38,7 +41,8 @@ function Gate({ kind, login, children }: { kind: "elder" | "family"; login: Reac
   }, [kind]);
   if (isError) return <p className="boot">現在連不上米莫的主機，請檢查網路後重新整理。</p>;
   if (!data) return <p className="boot">米莫正在醒來…</p>;
-  return <>{data[kind] ? children : login}{data.demo && kind === "elder" && <DemoPanel />}</>;
+  const open = data[kind] && (kind === "family" || !data.demo || unlocked);
+  return <>{open ? children : login}{data.demo && kind === "elder" && <DemoPanel />}</>;
 }
 const Elder = () => <Gate kind="elder" login={<ElderLogin />}><ElderShell /></Gate>;
 
@@ -54,7 +58,7 @@ const router = createBrowserRouter([
     path: "/elder", element: <Elder />,
     children: [
       { index: true, element: <ElderHome /> }, { path: "chat", element: <ChatPage /> }, { path: "memory", element: <MemoryPage /> }, { path: "memory/tunnel", element: <TimeTunnel /> }, { path: "memory/:category", element: <MemoryCategory /> },
-      { path: "songs", element: <SongsPage /> }, { path: "reminders", element: <RemindersPage /> }, { path: "family", element: <FamilyPage /> }, { path: "mood", element: <MoodPage /> }, { path: "calendar", element: <CalendarPage /> }, { path: "games/:kind", element: <GamePage /> },
+      { path: "songs", element: <SongsPage /> }, { path: "today", element: <TodaySummaryPage /> }, { path: "trend", element: <TrendPage /> }, { path: "reminders", element: <RemindersPage /> }, { path: "family", element: <FamilyPage /> }, { path: "mood", element: <MoodPage /> }, { path: "calendar", element: <CalendarPage /> }, { path: "games/:kind", element: <GamePage /> },
       { path: "photo", element: <PhotoPage /> }, { path: "album", element: <AlbumPage /> }, { path: "go", element: <GoPage /> }, { path: "nav/:id", element: <NavigatePage /> }, { path: "nav/plan/:planId", element: <NavigatePage /> }, { path: "help", element: <HelpPage /> }, { path: "settings", element: <SettingsPage /> },
     ],
   },

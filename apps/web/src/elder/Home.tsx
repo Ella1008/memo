@@ -1,5 +1,5 @@
 import { needsHelp, parseNav, spokenTime, twDate, twTime } from "@memo/shared";
-import { BellRing, CalendarDays, Camera, Footprints, Images, MessageCircle, Mic, Music, Settings, Smile, Users } from "lucide-react";
+import { BellRing, CalendarDays, Camera, ClipboardList, Footprints, Images, MessageCircle, Mic, Music, Settings, Smile, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useNow } from "../lib/clock.ts";
@@ -16,6 +16,7 @@ const TILES = [
   { to: "mood", label: "心情紀錄", icon: Smile, tone: "rose" },
 ];
 const SMALL = [
+  { to: "today", label: "今日摘要", icon: ClipboardList },
   { to: "calendar", label: "行事曆", icon: CalendarDays },
   { to: "photo", label: "拍照記錄", icon: Camera },
   { to: "go", label: "帶我出門", icon: Footprints },
@@ -25,6 +26,8 @@ const SMALL = [
 export function routeFor(text: string): string {
   const q = encodeURIComponent(text);
   if (needsHelp(text) || /(救命|幫我|幫忙|119)/.test(text) || parseNav(text) === "lost") return "/elder/help";
+  if (/(摘要|今天做了|今天過得)/.test(text)) return "/elder/today";
+  if (/(認知|趨勢)/.test(text)) return "/elder/trend";
   if (/(行事曆|行程|有什麼事|幾號)/.test(text)) return "/elder/calendar";
   if (/(怎麼去|帶我|帶路|回家|出門|我要去|我想去|去找|看醫生)/.test(text)) return `/elder/go?ask=${q}`;
   if (/(歌|音樂|唱)/.test(text)) return `/elder/songs?ask=${q}`;
